@@ -1,0 +1,100 @@
+#include <lazytmux/ui/ftxui_key.hpp>
+#include <lazytmux/ui/keybinds.hpp>
+
+#include <ftxui/component/event.hpp>
+#include <gtest/gtest.h>
+#include <optional>
+#include <string>
+#include <utility>
+
+namespace lazytmux::ui {
+namespace {
+
+KeyScope scope(std::string name) {
+    return KeyScope{std::move(name)};
+}
+
+template <typename T>
+const T* action_as(const std::optional<Action>& action) {
+    if (!action.has_value()) {
+        return nullptr;
+    }
+    return std::get_if<T>(&*action);
+}
+
+TEST(KeyMapTest, GlobalBindingWorksInAnyScope) {
+    KeyMap keys;
+    ASSERT_TRUE(keys.bind(KeyScope::global(), KeyChord::single(Key::character('q')), Quit{}));
+
+    const auto action = keys.handle_key(scope("details"), Key::character('q'), 100);
+
+    EXPECT_NE(action_as<Quit>(action), nullptr);
+}
+
+TEST(KeyMapTest, ScopedBindingOverridesGlobalBinding) {
+    KeyMap keys;
+    ASSERT_TRUE(
+        keys.bind(KeyScope::global(), KeyChord::single(Key::named(KeyCode::kTab)), FocusNext{}));
+    ASSERT_TRUE(keys.bind(scope("details"),
+                          KeyChord::single(Key::named(KeyCode::kTab)),
+                          OpenPopup{.id = "details-help"}));
+
+    const auto action = keys.handle_key(scope("details"), Key::named(KeyCode::kTab), 100);
+
+    const auto* popup = action_as<OpenPopup>(action);
+    ASSERT_NE(popup, nullptr);
+    EXPECT_EQ(popup->id, "details-help");
+}
+
+TEST(KeyMapTest, UnknownKeyReturnsNoAction) {
+    KeyMap keys;
+    ASSERT_TRUE(keys.bind(KeyScope::global(), KeyChord::single(Key::character('q')), Quit{}));
+
+    EXPECT_FALSE(keys.handle_key(scope("sessions"), Key::character('x'), 100).has_value());
+}
+
+TEST(KeyMapTest, DuplicateBindingIsRejected) {
+    KeyMap keys;
+    ASSERT_TRUE(keys.bind(scope("sessions"), KeyChord::single(Key::character('j')), FocusNext{}));
+
+    EXPECT_FALSE(keys.bind(scope("sessions"), KeyChord::single(Key::character('j')), Refresh{}));
+}
+
+TEST(KeyMapTest, MultiKeyChordCompletesAndResetsOnTimeout) {
+    KeyMap keys{1000};
+    ASSERT_TRUE(keys.bind(KeyScope::global(),
+                          KeyChord::sequence({Key::character('g'), Key::character('g')}),
+                          Refresh{}));
+
+    EXPECT_FALSE(keys.handle_key(scope("sessions"), Key::character('g'), 100).has_value());
+    EXPECT_NE(action_as<Refresh>(keys.handle_key(scope("sessions"), Key::character('g'), 200)),
+              nullptr);
+
+    EXPECT_FALSE(keys.handle_key(scope("sessions"), Key::character('g'), 1000).has_value());
+    EXPECT_FALSE(keys.handle_key(scope("sessions"), Key::character('g'), 2101).has_value());
+    EXPECT_NE(action_as<Refresh>(keys.handle_key(scope("sessions"), Key::character('g'), 2200)),
+              nullptr);
+}
+
+TEST(KeyMapTest, MultiKeyChordResetsOnMismatch) {
+    KeyMap keys;
+    ASSERT_TRUE(keys.bind(KeyScope::global(),
+                          KeyChord::sequence({Key::character('g'), Key::character('g')}),
+                          Refresh{}));
+
+    EXPECT_FALSE(keys.handle_key(scope("sessions"), Key::character('g'), 100).has_value());
+    EXPECT_FALSE(keys.handle_key(scope("sessions"), Key::character('x'), 200).has_value());
+    EXPECT_FALSE(keys.handle_key(scope("sessions"), Key::character('g'), 300).has_value());
+    EXPECT_NE(action_as<Refresh>(keys.handle_key(scope("sessions"), Key::character('g'), 400)),
+              nullptr);
+}
+
+TEST(FtxuiKeyTest, TranslatesSupportedFtxuiEvents) {
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::Character("q")), Key::character('q'));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::Tab), Key::named(KeyCode::kTab));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::Escape), Key::named(KeyCode::kEscape));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::ArrowDown), Key::named(KeyCode::kArrowDown));
+}
+
+}  // namespace
+}  // namespace lazytmux::ui

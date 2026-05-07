@@ -1,0 +1,33 @@
+#include <lazytmux/ui/ftxui_key.hpp>
+
+namespace lazytmux::ui {
+
+std::optional<Key> key_from_ftxui(const ftxui::Event& event) {
+    if (event.is_character() && event.character().size() == 1) {
+        return Key::character(event.character().front());
+    }
+    if (event == ftxui::Event::Tab) {
+        return Key::named(KeyCode::kTab);
+    }
+    if (event == ftxui::Event::Return) {
+        return Key::named(KeyCode::kEnter);
+    }
+    if (event == ftxui::Event::Escape) {
+        return Key::named(KeyCode::kEscape);
+    }
+    if (event == ftxui::Event::ArrowUp) {
+        return Key::named(KeyCode::kArrowUp);
+    }
+    if (event == ftxui::Event::ArrowDown) {
+        return Key::named(KeyCode::kArrowDown);
+    }
+    if (event == ftxui::Event::ArrowLeft) {
+        return Key::named(KeyCode::kArrowLeft);
+    }
+    if (event == ftxui::Event::ArrowRight) {
+        return Key::named(KeyCode::kArrowRight);
+    }
+    return std::nullopt;
+}
+
+}  // namespace lazytmux::ui

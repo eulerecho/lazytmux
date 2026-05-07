@@ -65,6 +65,8 @@ target_sources(lazytmux_core
         src/tmux/socket.cpp
         src/ui/action.cpp
         src/ui/focus.cpp
+        src/ui/ftxui_key.cpp
+        src/ui/keybinds.cpp
         src/version.cpp
         src/zoxide.cpp
 )
@@ -76,6 +78,8 @@ target_include_directories(lazytmux_core
 )
 
 target_link_libraries(lazytmux_core
+    PUBLIC
+        ftxui::component
     PRIVATE
         nlohmann_json::nlohmann_json
         tomlplusplus::tomlplusplus
@@ -128,6 +132,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_types.cpp
         tests/test_ui_action.cpp
         tests/test_ui_focus.cpp
+        tests/test_ui_keybinds.cpp
         tests/test_zoxide.cpp
     )
     target_link_libraries(test_scaffold

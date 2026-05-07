@@ -15,22 +15,39 @@
 
 namespace lazytmux::ui {
 
-struct Quit {};
-struct FocusNext {};
-struct FocusPrevious {};
-struct Refresh {};
+struct Quit {
+    bool operator==(const Quit&) const = default;
+};
+
+struct FocusNext {
+    bool operator==(const FocusNext&) const = default;
+};
+
+struct FocusPrevious {
+    bool operator==(const FocusPrevious&) const = default;
+};
+
+struct Refresh {
+    bool operator==(const Refresh&) const = default;
+};
 
 struct OpenPopup {
     std::string id;
+
+    bool operator==(const OpenPopup&) const = default;
 };
 
 struct ClosePopup {
     std::string id;
+
+    bool operator==(const ClosePopup&) const = default;
 };
 
 struct ShowNotification {
     std::string tag;
     std::string message;
+
+    bool operator==(const ShowNotification&) const = default;
 };
 
 using Action =
