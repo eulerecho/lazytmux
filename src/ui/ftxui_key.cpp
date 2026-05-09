@@ -9,6 +9,9 @@ std::optional<Key> key_from_ftxui(const ftxui::Event& event) {
     if (event == ftxui::Event::Tab) {
         return Key::named(KeyCode::kTab);
     }
+    if (event == ftxui::Event::TabReverse) {
+        return Key::named(KeyCode::kTab, true);
+    }
     if (event == ftxui::Event::Return) {
         return Key::named(KeyCode::kEnter);
     }

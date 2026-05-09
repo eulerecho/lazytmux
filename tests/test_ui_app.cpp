@@ -150,5 +150,14 @@ TEST(AppTest, RenderDrawsRegisteredPanelsAndPopupAboveThem) {
     EXPECT_NE(rendered.find("Help Popup"), std::string::npos);
 }
 
+TEST(AppTest, LargerThanMinimumRendersPanels) {
+    App app;
+    app.register_panel(panel("sessions"));
+
+    const auto rendered = render_to_string(app, kDefaultMinWidth + 20, kDefaultMinHeight + 10);
+
+    EXPECT_NE(rendered.find("sessions"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace lazytmux::ui

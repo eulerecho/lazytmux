@@ -233,8 +233,21 @@ if(LAZYTMUX_BUILD_EXAMPLES)
     lazytmux_apply_sanitizers(lazytmux_ui_vertical_slice)
     lazytmux_apply_coverage(lazytmux_ui_vertical_slice)
 
+    add_executable(lazytmux_framework_demo
+        examples/framework_demo.cpp
+    )
+    target_link_libraries(lazytmux_framework_demo
+        PRIVATE
+            lazytmux::core
+    )
+    target_compile_features(lazytmux_framework_demo PRIVATE cxx_std_23)
+    lazytmux_apply_warnings(lazytmux_framework_demo)
+    lazytmux_apply_sanitizers(lazytmux_framework_demo)
+    lazytmux_apply_coverage(lazytmux_framework_demo)
+
     add_custom_target(examples
         DEPENDS
+            lazytmux_framework_demo
             lazytmux_ui_vertical_slice
     )
 endif()

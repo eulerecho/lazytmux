@@ -92,6 +92,7 @@ TEST(KeyMapTest, MultiKeyChordResetsOnMismatch) {
 TEST(FtxuiKeyTest, TranslatesSupportedFtxuiEvents) {
     EXPECT_EQ(key_from_ftxui(ftxui::Event::Character("q")), Key::character('q'));
     EXPECT_EQ(key_from_ftxui(ftxui::Event::Tab), Key::named(KeyCode::kTab));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::TabReverse), Key::named(KeyCode::kTab, true));
     EXPECT_EQ(key_from_ftxui(ftxui::Event::Escape), Key::named(KeyCode::kEscape));
     EXPECT_EQ(key_from_ftxui(ftxui::Event::ArrowDown), Key::named(KeyCode::kArrowDown));
 }
