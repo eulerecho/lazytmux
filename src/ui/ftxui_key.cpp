@@ -24,6 +24,18 @@ std::optional<Key> key_from_ftxui(const ftxui::Event& event) {
     if (event == ftxui::Event::Delete) {
         return Key::named(KeyCode::kDelete);
     }
+    if (event == ftxui::Event::PageUp) {
+        return Key::named(KeyCode::kPageUp);
+    }
+    if (event == ftxui::Event::PageDown) {
+        return Key::named(KeyCode::kPageDown);
+    }
+    if (event == ftxui::Event::Home) {
+        return Key::named(KeyCode::kHome);
+    }
+    if (event == ftxui::Event::End) {
+        return Key::named(KeyCode::kEnd);
+    }
     if (event == ftxui::Event::ArrowUp) {
         return Key::named(KeyCode::kArrowUp);
     }

@@ -96,6 +96,10 @@ TEST(FtxuiKeyTest, TranslatesSupportedFtxuiEvents) {
     EXPECT_EQ(key_from_ftxui(ftxui::Event::Escape), Key::named(KeyCode::kEscape));
     EXPECT_EQ(key_from_ftxui(ftxui::Event::Backspace), Key::named(KeyCode::kBackspace));
     EXPECT_EQ(key_from_ftxui(ftxui::Event::Delete), Key::named(KeyCode::kDelete));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::PageUp), Key::named(KeyCode::kPageUp));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::PageDown), Key::named(KeyCode::kPageDown));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::Home), Key::named(KeyCode::kHome));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::End), Key::named(KeyCode::kEnd));
     EXPECT_EQ(key_from_ftxui(ftxui::Event::ArrowDown), Key::named(KeyCode::kArrowDown));
 }
 

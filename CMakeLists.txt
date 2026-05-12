@@ -122,6 +122,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_frecency_store.cpp
         tests/test_ids.cpp
         tests/test_input_popup.cpp
+        tests/test_list_picker_popup.cpp
         tests/test_nesting.cpp
         tests/test_parse.cpp
         tests/test_proc.cpp
