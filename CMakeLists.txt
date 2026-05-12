@@ -70,6 +70,7 @@ target_sources(lazytmux_core
         src/ui/keybinds.cpp
         src/ui/notifications.cpp
         src/ui/popup.cpp
+        src/ui/popups/confirm.cpp
         src/version.cpp
         src/zoxide.cpp
 )
@@ -110,6 +111,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_cli.cpp
         tests/test_cli_commands.cpp
         tests/test_colors.cpp
+        tests/test_confirm_popup.cpp
         tests/test_config.cpp
         tests/test_error.cpp
         tests/test_exec.cpp
