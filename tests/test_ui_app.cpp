@@ -73,7 +73,7 @@ TEST(AppTest, ActionHandlerCanOpenPopup) {
     app.register_popup(PopupSpec{
         .id = "help",
         .render = [](bool) { return label("Help Popup"); },
-        .handle_key = [](const Key&) -> std::optional<Action> { return std::nullopt; },
+        .handle_key = [](const Key&) { return PopupResult::unhandled(); },
     });
     ASSERT_TRUE(app.keymap().bind(
         KeyScope::global(), KeyChord::single(Key::character('?')), OpenPopup{.id = "help"}));
@@ -92,10 +92,11 @@ TEST(AppTest, PopupReceivesEventsBeforePanels) {
     app.register_popup(PopupSpec{
         .id = "help",
         .render = [](bool) { return label("Help Popup"); },
-        .handle_key = [&popup_keys](const Key&) -> std::optional<Action> {
-            ++popup_keys;
-            return std::nullopt;
-        },
+        .handle_key =
+            [&popup_keys](const Key&) {
+                ++popup_keys;
+                return PopupResult::unhandled();
+            },
     });
     ASSERT_TRUE(app.open_popup("help"));
 
@@ -139,7 +140,7 @@ TEST(AppTest, RenderDrawsRegisteredPanelsAndPopupAboveThem) {
     app.register_popup(PopupSpec{
         .id = "help",
         .render = [](bool) { return label("Help Popup"); },
-        .handle_key = [](const Key&) -> std::optional<Action> { return std::nullopt; },
+        .handle_key = [](const Key&) { return PopupResult::unhandled(); },
     });
     ASSERT_TRUE(app.open_popup("help"));
 
@@ -157,6 +158,26 @@ TEST(AppTest, LargerThanMinimumRendersPanels) {
     const auto rendered = render_to_string(app, kDefaultMinWidth + 20, kDefaultMinHeight + 10);
 
     EXPECT_NE(rendered.find("sessions"), std::string::npos);
+}
+
+TEST(AppTest, PopupResultCanClosePopupAndDispatchAction) {
+    App app;
+    app.register_panel(panel("sessions"));
+    app.register_popup(PopupSpec{
+        .id = "help",
+        .render = [](bool) { return label("Help Popup"); },
+        .handle_key =
+            [](const Key&) {
+                return PopupResult::emit(ShowNotification{.tag = "help", .message = "closed"});
+            },
+    });
+    ASSERT_TRUE(app.open_popup("help"));
+
+    EXPECT_TRUE(app.handle_key(Key::character('x'), 100));
+
+    EXPECT_FALSE(app.top_popup().has_value());
+    ASSERT_EQ(app.notifications().active().size(), 1U);
+    EXPECT_EQ(app.notifications().active()[0].text, "closed");
 }
 
 }  // namespace

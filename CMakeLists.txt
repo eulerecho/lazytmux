@@ -69,6 +69,7 @@ target_sources(lazytmux_core
         src/ui/ftxui_key.cpp
         src/ui/keybinds.cpp
         src/ui/notifications.cpp
+        src/ui/popup.cpp
         src/version.cpp
         src/zoxide.cpp
 )
@@ -137,6 +138,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_ui_focus.cpp
         tests/test_ui_keybinds.cpp
         tests/test_ui_notifications.cpp
+        tests/test_ui_popup.cpp
         tests/test_zoxide.cpp
     )
     target_link_libraries(test_scaffold

@@ -94,11 +94,18 @@ bool App::handle_key(const Key& key, std::int64_t now_ms) {
         if (spec == nullptr || !spec->handle_key) {
             return false;
         }
-        if (auto action = spec->handle_key(key); action.has_value()) {
-            dispatcher_.dispatch(std::move(*action));
+        const auto result = spec->handle_key(key);
+        if (!result.handled) {
+            return false;
+        }
+        if (result.should_close) {
+            (void)close_popup(*popup);
+        }
+        if (result.action.has_value()) {
+            dispatcher_.dispatch(std::move(*result.action));
             return true;
         }
-        return false;
+        return true;
     }
 
     auto* panel = focused_panel();

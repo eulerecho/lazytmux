@@ -5,6 +5,7 @@
 #include <lazytmux/ui/ftxui_key.hpp>
 #include <lazytmux/ui/keybinds.hpp>
 #include <lazytmux/ui/notifications.hpp>
+#include <lazytmux/ui/popup.hpp>
 
 #include <cstdint>
 #include <ftxui/component/event.hpp>
@@ -24,6 +25,7 @@ inline constexpr int kDefaultMinHeight = 30;
 
 using PanelRenderer = std::function<ftxui::Element(bool focused)>;
 using KeyHandler = std::function<std::optional<Action>(const Key&)>;
+using PopupKeyHandler = std::function<PopupResult(const Key&)>;
 
 struct PanelSpec {
     PanelId id;
@@ -34,7 +36,7 @@ struct PanelSpec {
 struct PopupSpec {
     std::string id;
     PanelRenderer render;
-    KeyHandler handle_key;
+    PopupKeyHandler handle_key;
 };
 
 class App {

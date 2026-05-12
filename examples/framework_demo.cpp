@@ -78,11 +78,11 @@ lazytmux::ui::PopupSpec help_popup() {
                 });
             },
         .handle_key =
-            [](const ui::Key& key) -> std::optional<ui::Action> {
+            [](const ui::Key& key) {
                 if (key == ui::Key::character('?') || key == ui::Key::named(ui::KeyCode::kEscape)) {
-                    return ui::ClosePopup{.id = "help"};
+                    return ui::PopupResult::close();
                 }
-                return std::nullopt;
+                return ui::PopupResult::unhandled();
             },
     };
 }
