@@ -71,6 +71,7 @@ target_sources(lazytmux_core
         src/ui/notifications.cpp
         src/ui/popup.cpp
         src/ui/popups/confirm.cpp
+        src/ui/popups/input.cpp
         src/version.cpp
         src/zoxide.cpp
 )
@@ -120,6 +121,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_frecency_rank.cpp
         tests/test_frecency_store.cpp
         tests/test_ids.cpp
+        tests/test_input_popup.cpp
         tests/test_nesting.cpp
         tests/test_parse.cpp
         tests/test_proc.cpp

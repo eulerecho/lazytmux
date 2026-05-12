@@ -18,6 +18,12 @@ std::optional<Key> key_from_ftxui(const ftxui::Event& event) {
     if (event == ftxui::Event::Escape) {
         return Key::named(KeyCode::kEscape);
     }
+    if (event == ftxui::Event::Backspace) {
+        return Key::named(KeyCode::kBackspace);
+    }
+    if (event == ftxui::Event::Delete) {
+        return Key::named(KeyCode::kDelete);
+    }
     if (event == ftxui::Event::ArrowUp) {
         return Key::named(KeyCode::kArrowUp);
     }

@@ -21,6 +21,8 @@ enum class KeyCode {
     kTab,
     kEnter,
     kEscape,
+    kBackspace,
+    kDelete,
     kArrowUp,
     kArrowDown,
     kArrowLeft,
