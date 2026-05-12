@@ -254,9 +254,22 @@ if(LAZYTMUX_BUILD_EXAMPLES)
     lazytmux_apply_sanitizers(lazytmux_framework_demo)
     lazytmux_apply_coverage(lazytmux_framework_demo)
 
+    add_executable(lazytmux_popups_demo
+        examples/popups_demo.cpp
+    )
+    target_link_libraries(lazytmux_popups_demo
+        PRIVATE
+            lazytmux::core
+    )
+    target_compile_features(lazytmux_popups_demo PRIVATE cxx_std_23)
+    lazytmux_apply_warnings(lazytmux_popups_demo)
+    lazytmux_apply_sanitizers(lazytmux_popups_demo)
+    lazytmux_apply_coverage(lazytmux_popups_demo)
+
     add_custom_target(examples
         DEPENDS
             lazytmux_framework_demo
+            lazytmux_popups_demo
             lazytmux_ui_vertical_slice
     )
 endif()
