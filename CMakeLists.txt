@@ -39,6 +39,7 @@ target_sources(lazytmux_core
     PRIVATE
         src/cmdmode/commands.cpp
         src/cmdmode/parse.cpp
+        src/app_state.cpp
         src/cli.cpp
         src/cli_commands.cpp
         src/colors.cpp
@@ -110,6 +111,7 @@ if(LAZYTMUX_BUILD_TESTS)
 
     add_executable(test_scaffold
         tests/test_cmdmode.cpp
+        tests/test_app_state.cpp
         tests/test_cli.cpp
         tests/test_cli_commands.cpp
         tests/test_colors.cpp
