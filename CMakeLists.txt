@@ -70,6 +70,7 @@ target_sources(lazytmux_core
         src/ui/ftxui_key.cpp
         src/ui/keybinds.cpp
         src/ui/notifications.cpp
+        src/ui/panel.cpp
         src/ui/popup.cpp
         src/ui/popups/confirm.cpp
         src/ui/popups/help.cpp
@@ -129,6 +130,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_list_picker_popup.cpp
         tests/test_nesting.cpp
         tests/test_parse.cpp
+        tests/test_panel_base.cpp
         tests/test_proc.cpp
         tests/test_process.cpp
         tests/test_snapshot_list.cpp
