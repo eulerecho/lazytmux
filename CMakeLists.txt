@@ -52,6 +52,7 @@ target_sources(lazytmux_core
         src/frecency_store.cpp
         src/io/process.cpp
         src/nesting.cpp
+        src/panels/sessions.cpp
         src/panels/status.cpp
         src/proc.cpp
         src/snapshots/list.cpp
@@ -138,6 +139,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_snapshot_ops.cpp
         tests/test_snapshot_restore.cpp
         tests/test_smoke.cpp
+        tests/test_sessions_panel.cpp
         tests/test_status_panel.cpp
         tests/test_socket_discovery.cpp
         tests/test_socket.cpp
