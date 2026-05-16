@@ -52,6 +52,7 @@ target_sources(lazytmux_core
         src/frecency_store.cpp
         src/io/process.cpp
         src/nesting.cpp
+        src/panels/panes.cpp
         src/panels/sessions.cpp
         src/panels/status.cpp
         src/panels/windows.cpp
@@ -133,6 +134,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_list_picker_popup.cpp
         tests/test_nesting.cpp
         tests/test_parse.cpp
+        tests/test_panes_panel.cpp
         tests/test_panel_base.cpp
         tests/test_proc.cpp
         tests/test_process.cpp
