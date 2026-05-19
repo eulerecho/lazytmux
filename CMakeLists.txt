@@ -141,6 +141,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_parse.cpp
         tests/test_panes_panel.cpp
         tests/test_panel_base.cpp
+        tests/test_panel_composition.cpp
         tests/test_proc.cpp
         tests/test_process.cpp
         tests/test_snapshot_list.cpp
@@ -284,9 +285,22 @@ if(LAZYTMUX_BUILD_EXAMPLES)
     lazytmux_apply_sanitizers(lazytmux_popups_demo)
     lazytmux_apply_coverage(lazytmux_popups_demo)
 
+    add_executable(lazytmux_panels_demo
+        examples/panels_demo.cpp
+    )
+    target_link_libraries(lazytmux_panels_demo
+        PRIVATE
+            lazytmux::core
+    )
+    target_compile_features(lazytmux_panels_demo PRIVATE cxx_std_23)
+    lazytmux_apply_warnings(lazytmux_panels_demo)
+    lazytmux_apply_sanitizers(lazytmux_panels_demo)
+    lazytmux_apply_coverage(lazytmux_panels_demo)
+
     add_custom_target(examples
         DEPENDS
             lazytmux_framework_demo
+            lazytmux_panels_demo
             lazytmux_popups_demo
             lazytmux_ui_vertical_slice
     )

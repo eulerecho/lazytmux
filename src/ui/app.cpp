@@ -256,6 +256,24 @@ ftxui::Element App::render_panels() const {
     if (rendered.empty()) {
         return ftxui::text("No panels") | ftxui::center;
     }
+    if (rendered.size() > 3U) {
+        const auto split = (rendered.size() + 1U) / 2U;
+        std::vector<ftxui::Element> top;
+        std::vector<ftxui::Element> bottom;
+        top.reserve(split);
+        bottom.reserve(rendered.size() - split);
+        for (std::size_t i = 0; i < rendered.size(); ++i) {
+            if (i < split) {
+                top.push_back(std::move(rendered[i]) | ftxui::flex);
+            } else {
+                bottom.push_back(std::move(rendered[i]) | ftxui::flex);
+            }
+        }
+        return ftxui::vbox({
+            ftxui::hbox(std::move(top)) | ftxui::flex,
+            ftxui::hbox(std::move(bottom)) | ftxui::flex,
+        });
+    }
     return ftxui::hbox(std::move(rendered));
 }
 
