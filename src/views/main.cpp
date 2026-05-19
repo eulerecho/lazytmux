@@ -1,31 +1,17 @@
 #include <lazytmux/views/main.hpp>
 
+#include <lazytmux/ansi.hpp>
 #include <lazytmux/ui/panel.hpp>
 
 #include <algorithm>
-#include <sstream>
 #include <string>
 #include <utility>
-#include <vector>
 
 namespace lazytmux::views {
 
 namespace {
 
 constexpr PanelKind kPanel = PanelKind::kMain;
-
-std::vector<std::string> split_lines(const std::string& content) {
-    std::vector<std::string> rows;
-    std::istringstream stream{content};
-    std::string line;
-    while (std::getline(stream, line)) {
-        rows.push_back(line);
-    }
-    if (rows.empty()) {
-        rows.push_back("");
-    }
-    return rows;
-}
 
 }  // namespace
 
@@ -100,13 +86,7 @@ ftxui::Element MainView::render_content() const {
         return ftxui::text("No capture yet") | ftxui::center;
     }
 
-    const auto lines = split_lines(cache_->content);
-    std::vector<ftxui::Element> rows;
-    rows.reserve(lines.size());
-    for (const auto& line : lines) {
-        rows.push_back(ftxui::text(line));
-    }
-    return ftxui::vbox(std::move(rows));
+    return ansi::render(cache_->content);
 }
 
 }  // namespace lazytmux::views
