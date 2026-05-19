@@ -54,6 +54,7 @@ target_sources(lazytmux_core
         src/nesting.cpp
         src/panels/panes.cpp
         src/panels/sessions.cpp
+        src/panels/snapshots.cpp
         src/panels/status.cpp
         src/panels/windows.cpp
         src/proc.cpp
@@ -141,6 +142,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_snapshot_list.cpp
         tests/test_snapshot_ops.cpp
         tests/test_snapshot_restore.cpp
+        tests/test_snapshots_panel.cpp
         tests/test_smoke.cpp
         tests/test_sessions_panel.cpp
         tests/test_status_panel.cpp
