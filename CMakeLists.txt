@@ -80,6 +80,7 @@ target_sources(lazytmux_core
         src/ui/popups/confirm.cpp
         src/ui/popups/help.cpp
         src/ui/popups/input.cpp
+        src/views/main.cpp
         src/version.cpp
         src/zoxide.cpp
 )
@@ -133,6 +134,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_ids.cpp
         tests/test_input_popup.cpp
         tests/test_list_picker_popup.cpp
+        tests/test_main_view.cpp
         tests/test_nesting.cpp
         tests/test_parse.cpp
         tests/test_panes_panel.cpp
