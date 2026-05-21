@@ -17,14 +17,14 @@ struct FakeRunner {
 
     [[nodiscard]] tmux::CommandRunner command_runner() {
         return tmux::CommandRunner{
-            .run =
-                [this](std::span<const std::string> args,
-                       const tmux::RunConfig&) -> Result<std::string> {
+            .run = [this](std::span<const std::string> args,
+                          const tmux::RunConfig&) -> Result<std::string> {
                 calls.push_back(std::vector<std::string>{args.begin(), args.end()});
                 return output;
             },
-            .run_status = [](std::span<const std::string>,
-                             const tmux::RunConfig&) -> Result<bool> { return true; },
+            .run_status = [](std::span<const std::string>, const tmux::RunConfig&) -> Result<bool> {
+                return true;
+            },
         };
     }
 };

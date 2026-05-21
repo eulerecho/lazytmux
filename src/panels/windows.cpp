@@ -88,8 +88,9 @@ ftxui::Element WindowsPanel::render(bool focused) const {
     if (!state_->selected_session().has_value()) {
         rows.push_back(ftxui::text("No selected session") | ftxui::center);
     } else if (visible.empty()) {
-        rows.push_back(ftxui::text(state_->windows().empty() ? "No windows" : "No matching windows") |
-                       ftxui::center);
+        rows.push_back(
+            ftxui::text(state_->windows().empty() ? "No windows" : "No matching windows") |
+            ftxui::center);
     } else {
         rows.reserve(visible.size());
         for (const auto& row : visible) {
@@ -98,8 +99,7 @@ ftxui::Element WindowsPanel::render(bool focused) const {
                 state_->selected_window().has_value() && *state_->selected_window() == window.id;
             auto line = ftxui::hbox({
                 ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
-                ftxui::text(window.active ? "A" : " ") |
-                    ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
+                ftxui::text(window.active ? "A" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
                 ftxui::text(window_label(window)) | ftxui::flex,
                 ftxui::text(std::to_string(window.panes) + " panes") |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 10),
@@ -138,9 +138,8 @@ bool WindowsPanel::move_selection(int delta, bool wrap) {
 
     auto index = 0;
     if (state_->selected_window().has_value()) {
-        const auto it = std::ranges::find_if(visible, [&](const auto& row) {
-            return row.item->id == *state_->selected_window();
-        });
+        const auto it = std::ranges::find_if(
+            visible, [&](const auto& row) { return row.item->id == *state_->selected_window(); });
         if (it != visible.end()) {
             index = static_cast<int>(std::distance(visible.begin(), it));
         }

@@ -98,8 +98,7 @@ ftxui::Element PanesPanel::render(bool focused) const {
                 state_->selected_pane().has_value() && *state_->selected_pane() == pane.id;
             auto line = ftxui::hbox({
                 ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
-                ftxui::text(pane.active ? "A" : " ") |
-                    ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
+                ftxui::text(pane.active ? "A" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
                 ftxui::text(std::to_string(pane.index)) |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 4),
                 ftxui::text(pane.command) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12),
@@ -125,10 +124,9 @@ ftxui::Element PanesPanel::render(bool focused) const {
 }
 
 std::vector<ui::FilteredItem<tmux::Pane>> PanesPanel::visible_panes() const {
-    return ui::filtered_items<tmux::Pane>(
-        state_->panes(), state_->filter(kPanel), [](const tmux::Pane& pane) {
-            return pane_label(pane);
-        });
+    return ui::filtered_items<tmux::Pane>(state_->panes(),
+                                          state_->filter(kPanel),
+                                          [](const tmux::Pane& pane) { return pane_label(pane); });
 }
 
 bool PanesPanel::move_selection(int delta, bool wrap) {
@@ -139,9 +137,8 @@ bool PanesPanel::move_selection(int delta, bool wrap) {
 
     auto index = 0;
     if (state_->selected_pane().has_value()) {
-        const auto it = std::ranges::find_if(visible, [&](const auto& row) {
-            return row.item->id == *state_->selected_pane();
-        });
+        const auto it = std::ranges::find_if(
+            visible, [&](const auto& row) { return row.item->id == *state_->selected_pane(); });
         if (it != visible.end()) {
             index = static_cast<int>(std::distance(visible.begin(), it));
         }

@@ -71,8 +71,7 @@ snapshots::Snapshot snapshot(std::filesystem::path path) {
 
 tmux::CommandRunner capture_runner() {
     return tmux::CommandRunner{
-        .run =
-            [](std::span<const std::string>, const tmux::RunConfig&) -> Result<std::string> {
+        .run = [](std::span<const std::string>, const tmux::RunConfig&) -> Result<std::string> {
             return "\x1b[32mready\x1b[0m\n";
         },
         .run_status = [](std::span<const std::string>, const tmux::RunConfig&) -> Result<bool> {

@@ -11,8 +11,9 @@ template <typename TValue, typename TId, typename TProjection>
 std::optional<TId> repair_selection(const std::optional<TId>& current,
                                     const std::vector<TValue>& values,
                                     TProjection project) {
-    if (current.has_value() &&
-        std::ranges::any_of(values, [&](const TValue& value) { return project(value) == *current; })) {
+    if (current.has_value() && std::ranges::any_of(values, [&](const TValue& value) {
+            return project(value) == *current;
+        })) {
         return current;
     }
     if (values.empty()) {
@@ -93,10 +94,8 @@ void AppState::replace_sessions(std::vector<tmux::Session> sessions) {
 void AppState::replace_windows(std::vector<tmux::Window> windows) {
     windows_ = std::move(windows);
     const auto previous = selected_window_;
-    selected_window_ =
-        repair_selection(selected_window_, windows_, [](const tmux::Window& window) {
-            return window.id;
-        });
+    selected_window_ = repair_selection(
+        selected_window_, windows_, [](const tmux::Window& window) { return window.id; });
     if (previous != selected_window_) {
         selected_pane_.reset();
     }
@@ -104,9 +103,8 @@ void AppState::replace_windows(std::vector<tmux::Window> windows) {
 
 void AppState::replace_panes(std::vector<tmux::Pane> panes) {
     panes_ = std::move(panes);
-    selected_pane_ = repair_selection(selected_pane_, panes_, [](const tmux::Pane& pane) {
-        return pane.id;
-    });
+    selected_pane_ =
+        repair_selection(selected_pane_, panes_, [](const tmux::Pane& pane) { return pane.id; });
 }
 
 void AppState::replace_clients(std::vector<tmux::Client> clients) {
@@ -126,9 +124,8 @@ void AppState::clear_server_info() {
 }
 
 bool AppState::select_session(const tmux::SessionName& name) {
-    if (!std::ranges::any_of(sessions_, [&](const tmux::Session& session) {
-            return session.name == name;
-        })) {
+    if (!std::ranges::any_of(sessions_,
+                             [&](const tmux::Session& session) { return session.name == name; })) {
         return false;
     }
     if (!selected_session_.has_value() || *selected_session_ != name) {
@@ -140,7 +137,8 @@ bool AppState::select_session(const tmux::SessionName& name) {
 }
 
 bool AppState::select_window(const tmux::WindowId& id) {
-    if (!std::ranges::any_of(windows_, [&](const tmux::Window& window) { return window.id == id; })) {
+    if (!std::ranges::any_of(windows_,
+                             [&](const tmux::Window& window) { return window.id == id; })) {
         return false;
     }
     if (!selected_window_.has_value() || *selected_window_ != id) {

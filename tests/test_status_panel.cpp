@@ -1,8 +1,8 @@
 #include <lazytmux/panels/status.hpp>
 
+#include <deque>
 #include <ftxui/screen/screen.hpp>
 #include <gtest/gtest.h>
-#include <deque>
 #include <span>
 #include <string>
 #include <string_view>
@@ -21,16 +21,17 @@ struct FakeRunner {
 
     [[nodiscard]] tmux::CommandRunner command_runner() {
         return tmux::CommandRunner{
-            .run =
-                [this](std::span<const std::string> args,
-                       const tmux::RunConfig&) -> Result<std::string> {
-                calls.push_back(RecordedCall{.args = std::vector<std::string>{args.begin(), args.end()}});
+            .run = [this](std::span<const std::string> args,
+                          const tmux::RunConfig&) -> Result<std::string> {
+                calls.push_back(
+                    RecordedCall{.args = std::vector<std::string>{args.begin(), args.end()}});
                 auto result = std::move(outputs.front());
                 outputs.pop_front();
                 return result;
             },
-            .run_status = [](std::span<const std::string>,
-                             const tmux::RunConfig&) -> Result<bool> { return true; },
+            .run_status = [](std::span<const std::string>, const tmux::RunConfig&) -> Result<bool> {
+                return true;
+            },
         };
     }
 };
@@ -67,7 +68,8 @@ TEST(StatusPanelTest, RefreshFailurePreservesOldDataAndStoresError) {
         .start_time_unix = 10,
     });
     FakeRunner fake;
-    fake.outputs.push_back(std::unexpected(Error{ErrorKind::kExternalCommandFailure, "tmux failed"}));
+    fake.outputs.push_back(
+        std::unexpected(Error{ErrorKind::kExternalCommandFailure, "tmux failed"}));
     StatusPanel panel{state, fake.command_runner()};
 
     auto result = panel.refresh();

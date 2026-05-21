@@ -1,6 +1,5 @@
-#include <lazytmux/panels/sessions.hpp>
-
 #include <lazytmux/frecency_rank.hpp>
+#include <lazytmux/panels/sessions.hpp>
 
 #include <algorithm>
 #include <string>
@@ -91,8 +90,9 @@ ftxui::Element SessionsPanel::render(bool focused) const {
     std::vector<ftxui::Element> rows;
 
     if (visible.empty()) {
-        rows.push_back(ftxui::text(state_->sessions().empty() ? "No sessions" : "No matching sessions") |
-                       ftxui::center);
+        rows.push_back(
+            ftxui::text(state_->sessions().empty() ? "No sessions" : "No matching sessions") |
+            ftxui::center);
     } else {
         rows.reserve(visible.size());
         for (const auto& row : visible) {

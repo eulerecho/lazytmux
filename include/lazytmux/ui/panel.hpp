@@ -38,8 +38,7 @@ public:
             selected_.reset();
             return;
         }
-        if (!selected_.has_value() ||
-            std::ranges::find(ids_, *selected_) == ids_.end()) {
+        if (!selected_.has_value() || std::ranges::find(ids_, *selected_) == ids_.end()) {
             selected_ = ids_.front();
         }
     }
@@ -152,8 +151,7 @@ template <typename TItem, typename TLabel>
         if (!score.has_value()) {
             continue;
         }
-        out.push_back(
-            FilteredItem<TItem>{.source_index = i, .item = &items[i], .score = *score});
+        out.push_back(FilteredItem<TItem>{.source_index = i, .item = &items[i], .score = *score});
     }
     return out;
 }

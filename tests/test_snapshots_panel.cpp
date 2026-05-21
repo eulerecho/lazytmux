@@ -1,8 +1,8 @@
 #include <lazytmux/panels/snapshots.hpp>
 
+#include <filesystem>
 #include <ftxui/screen/screen.hpp>
 #include <gtest/gtest.h>
-#include <filesystem>
 #include <string>
 #include <string_view>
 #include <utility>

@@ -1,8 +1,8 @@
 #include <lazytmux/views/main.hpp>
 
+#include <deque>
 #include <ftxui/screen/screen.hpp>
 #include <gtest/gtest.h>
-#include <deque>
 #include <span>
 #include <string>
 #include <vector>
@@ -16,16 +16,16 @@ struct FakeRunner {
 
     [[nodiscard]] tmux::CommandRunner command_runner() {
         return tmux::CommandRunner{
-            .run =
-                [this](std::span<const std::string> args,
-                       const tmux::RunConfig&) -> Result<std::string> {
+            .run = [this](std::span<const std::string> args,
+                          const tmux::RunConfig&) -> Result<std::string> {
                 calls.push_back(std::vector<std::string>{args.begin(), args.end()});
                 auto result = std::move(outputs.front());
                 outputs.pop_front();
                 return result;
             },
-            .run_status = [](std::span<const std::string>,
-                             const tmux::RunConfig&) -> Result<bool> { return true; },
+            .run_status = [](std::span<const std::string>, const tmux::RunConfig&) -> Result<bool> {
+                return true;
+            },
         };
     }
 };
@@ -108,7 +108,8 @@ TEST(MainViewTest, CaptureErrorPreservesPreviousContent) {
     state.replace_panes({pane("%1")});
     FakeRunner fake;
     fake.outputs.push_back(std::string{"previous\n"});
-    fake.outputs.push_back(std::unexpected(Error{ErrorKind::kExternalCommandFailure, "capture failed"}));
+    fake.outputs.push_back(
+        std::unexpected(Error{ErrorKind::kExternalCommandFailure, "capture failed"}));
     MainView view{state, fake.command_runner()};
 
     ASSERT_TRUE(view.refresh().has_value());

@@ -1,5 +1,4 @@
 #include <lazytmux/panels/status.hpp>
-
 #include <lazytmux/ui/panel.hpp>
 
 #include <string>

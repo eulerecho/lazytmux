@@ -62,9 +62,8 @@ TEST(PanelFilterTest, AdapterPreservesSourceIdentity) {
     filter.enter();
     ASSERT_TRUE(filter.handle_key(KeyEvent{.ch = 'o'}));
 
-    const auto filtered = filtered_items<Row>(rows, filter, [](const Row& row) {
-        return std::string_view{row.label};
-    });
+    const auto filtered = filtered_items<Row>(
+        rows, filter, [](const Row& row) { return std::string_view{row.label}; });
 
     ASSERT_EQ(filtered.size(), 2U);
     EXPECT_EQ(filtered[0].source_index, 1U);
@@ -79,9 +78,8 @@ TEST(PanelFilterTest, EmptyFilterReturnsAllRows) {
         Row{.id = 2, .label = "b"},
     };
 
-    const auto filtered = filtered_items<Row>(rows, FilterState{}, [](const Row& row) {
-        return std::string_view{row.label};
-    });
+    const auto filtered = filtered_items<Row>(
+        rows, FilterState{}, [](const Row& row) { return std::string_view{row.label}; });
 
     ASSERT_EQ(filtered.size(), 2U);
     EXPECT_EQ(filtered[0].item, &rows[0]);

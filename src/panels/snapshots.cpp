@@ -1,5 +1,4 @@
 #include <lazytmux/panels/snapshots.hpp>
-
 #include <lazytmux/snapshots/ops.hpp>
 
 #include <algorithm>
@@ -110,15 +109,15 @@ ftxui::Element SnapshotsPanel::render(bool focused) const {
     std::vector<ftxui::Element> rows;
 
     if (visible.empty()) {
-        rows.push_back(ftxui::text(state_->snapshots().empty() ? "No snapshots"
-                                                               : "No matching snapshots") |
-                       ftxui::center);
+        rows.push_back(
+            ftxui::text(state_->snapshots().empty() ? "No snapshots" : "No matching snapshots") |
+            ftxui::center);
     } else {
         rows.reserve(visible.size());
         for (const auto& row : visible) {
             const auto& snapshot = *row.item;
-            const bool selected = selected_snapshot().has_value() &&
-                                  *selected_snapshot() == snapshot.path;
+            const bool selected =
+                selected_snapshot().has_value() && *selected_snapshot() == snapshot.path;
             auto line = ftxui::hbox({
                 ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
                 ftxui::text(snapshots::snapshot_label(snapshot)) | ftxui::flex,
@@ -163,9 +162,8 @@ bool SnapshotsPanel::move_selection(int delta, bool wrap) {
 
     auto index = 0;
     if (selected_snapshot().has_value()) {
-        const auto it = std::ranges::find_if(visible, [&](const auto& row) {
-            return row.item->path == *selected_snapshot();
-        });
+        const auto it = std::ranges::find_if(
+            visible, [&](const auto& row) { return row.item->path == *selected_snapshot(); });
         if (it != visible.end()) {
             index = static_cast<int>(std::distance(visible.begin(), it));
         }

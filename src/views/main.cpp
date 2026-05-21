@@ -1,7 +1,6 @@
-#include <lazytmux/views/main.hpp>
-
 #include <lazytmux/ansi.hpp>
 #include <lazytmux/ui/panel.hpp>
+#include <lazytmux/views/main.hpp>
 
 #include <algorithm>
 #include <string>
