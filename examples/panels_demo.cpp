@@ -11,11 +11,14 @@
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/screen/terminal.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -163,6 +166,47 @@ lazytmux::ui::PanelSpec main_spec(lazytmux::views::MainView& view) {
     };
 }
 
+lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
+    namespace ui = lazytmux::ui;
+    return [](std::vector<ui::RenderedPanel> panels) {
+        auto take = [&](std::string_view id) {
+            const auto it = std::ranges::find_if(panels, [&](const ui::RenderedPanel& panel) {
+                return panel.id.as_str() == id;
+            });
+            if (it == panels.end()) {
+                return ftxui::text("");
+            }
+            auto element = std::move(it->element);
+            if (it->focused) {
+                return std::move(element) | ftxui::borderDouble;
+            }
+            return std::move(element) | ftxui::border;
+        };
+
+        auto sidebar = ftxui::vbox({
+                           take("sessions") | ftxui::flex,
+                           take("windows") | ftxui::flex,
+                           take("panes") | ftxui::flex,
+                       }) |
+                       ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 44);
+
+        auto main_and_status = ftxui::hbox({
+            take("main") | ftxui::flex,
+            take("status") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 34),
+        });
+
+        auto details = ftxui::vbox({
+            std::move(main_and_status) | ftxui::flex,
+            take("snapshots") | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 9),
+        });
+
+        return ftxui::hbox({
+            std::move(sidebar),
+            std::move(details) | ftxui::flex,
+        });
+    };
+}
+
 }  // namespace
 
 int main() {
@@ -188,6 +232,7 @@ int main() {
     app.register_panel(panel_spec("panes", panes));
     app.register_panel(panel_spec("snapshots", snapshots));
     app.register_panel(main_spec(main_view));
+    app.set_panel_layout(lazygit_layout());
 
     (void)app.keymap().bind(ui::KeyScope::global(), ui::KeyChord::single(ui::Key::character('q')),
                             ui::Quit{});

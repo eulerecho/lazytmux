@@ -50,6 +50,10 @@ void App::register_popup(PopupSpec popup) {
     popups_.push_back(std::move(popup));
 }
 
+void App::set_panel_layout(PanelLayoutRenderer layout) {
+    panel_layout_ = std::move(layout);
+}
+
 bool App::open_popup(const std::string& id) {
     if (popup_by_id(id) == nullptr) {
         return false;
@@ -241,20 +245,36 @@ ftxui::Element App::render_too_small(int width, int height) const {
 }
 
 ftxui::Element App::render_panels() const {
-    std::vector<ftxui::Element> rendered;
+    std::vector<RenderedPanel> rendered;
     rendered.reserve(panels_.size());
     const auto current = focus_.current();
     for (const auto& panel : panels_) {
         const bool focused = current.has_value() && panel.id == *current;
         auto element = panel.render ? panel.render(focused) : ftxui::text(std::string{});
-        if (focused) {
-            rendered.push_back(std::move(element) | ftxui::borderDouble | ftxui::flex);
-        } else {
-            rendered.push_back(std::move(element) | ftxui::border | ftxui::flex);
-        }
+        rendered.push_back(RenderedPanel{
+            .id = panel.id,
+            .focused = focused,
+            .element = std::move(element),
+        });
     }
     if (rendered.empty()) {
         return ftxui::text("No panels") | ftxui::center;
+    }
+    if (panel_layout_) {
+        return panel_layout_(std::move(rendered));
+    }
+    return render_default_panels(std::move(rendered));
+}
+
+ftxui::Element App::render_default_panels(std::vector<RenderedPanel> panels) const {
+    std::vector<ftxui::Element> rendered;
+    rendered.reserve(panels.size());
+    for (auto& panel : panels) {
+        if (panel.focused) {
+            rendered.push_back(std::move(panel.element) | ftxui::borderDouble | ftxui::flex);
+        } else {
+            rendered.push_back(std::move(panel.element) | ftxui::border | ftxui::flex);
+        }
     }
     if (rendered.size() > 3U) {
         const auto split = (rendered.size() + 1U) / 2U;

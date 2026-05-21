@@ -111,16 +111,16 @@ ftxui::Element WindowsPanel::render(bool focused) const {
         }
     }
 
-    const auto filter_text = state_->filter(kPanel).buffer().empty()
-                                 ? std::string{"filter: <empty>"}
-                                 : "filter: " + std::string{state_->filter(kPanel).buffer()};
-    return ftxui::vbox({
-        ui::render_panel_title("Windows", focused),
-        ftxui::text(filter_text) | ftxui::dim,
-        ftxui::separator(),
-        ftxui::vbox(std::move(rows)) | ftxui::flex,
-        ui::render_footer("f: filter  up/down: select", state_->refresh_error(kPanel)),
-    });
+    std::vector<ftxui::Element> elements;
+    elements.push_back(ui::render_panel_title("Windows", focused));
+    if (state_->filter(kPanel).is_active() || !state_->filter(kPanel).buffer().empty()) {
+        elements.push_back(ftxui::text("filter: " + std::string{state_->filter(kPanel).buffer()}) |
+                           ftxui::dim);
+    }
+    elements.push_back(ftxui::separator());
+    elements.push_back(ftxui::vbox(std::move(rows)) | ftxui::flex);
+    elements.push_back(ui::render_footer("", state_->refresh_error(kPanel)));
+    return ftxui::vbox(std::move(elements));
 }
 
 std::vector<ui::FilteredItem<tmux::Window>> WindowsPanel::visible_windows() const {

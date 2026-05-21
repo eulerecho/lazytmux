@@ -63,7 +63,7 @@ ftxui::Element MainView::render(bool focused) const {
         lazytmux::ui::render_panel_title("Pane Capture", focused),
         ftxui::separator(),
         render_content() | ftxui::flex,
-        lazytmux::ui::render_footer("capture view", state_->refresh_error(kPanel)),
+        lazytmux::ui::render_footer("", state_->refresh_error(kPanel)),
     });
 }
 

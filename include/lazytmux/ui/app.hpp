@@ -27,6 +27,14 @@ using PanelRenderer = std::function<ftxui::Element(bool focused)>;
 using KeyHandler = std::function<std::optional<Action>(const Key&)>;
 using PopupKeyHandler = std::function<PopupResult(const Key&)>;
 
+struct RenderedPanel {
+    PanelId id;
+    bool focused{};
+    ftxui::Element element;
+};
+
+using PanelLayoutRenderer = std::function<ftxui::Element(std::vector<RenderedPanel>)>;
+
 struct PanelSpec {
     PanelId id;
     PanelRenderer render;
@@ -45,6 +53,7 @@ public:
 
     void register_panel(PanelSpec panel);
     void register_popup(PopupSpec popup);
+    void set_panel_layout(PanelLayoutRenderer layout);
 
     [[nodiscard]] bool open_popup(const std::string& id);
     [[nodiscard]] bool close_popup(const std::string& id);
@@ -72,10 +81,12 @@ private:
     [[nodiscard]] const PopupSpec* popup_by_id(const std::string& id) const;
     [[nodiscard]] ftxui::Element render_too_small(int width, int height) const;
     [[nodiscard]] ftxui::Element render_panels() const;
+    [[nodiscard]] ftxui::Element render_default_panels(std::vector<RenderedPanel> panels) const;
     [[nodiscard]] ftxui::Element render_notifications() const;
 
     std::vector<PanelSpec> panels_;
     std::vector<PopupSpec> popups_;
+    PanelLayoutRenderer panel_layout_;
     std::vector<std::string> popup_stack_;
     FocusOrder focus_;
     KeyMap keymap_;

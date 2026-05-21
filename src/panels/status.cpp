@@ -68,7 +68,7 @@ ftxui::Element StatusPanel::render(bool focused) const {
         }),
         ftxui::separator(),
         std::move(body) | ftxui::flex,
-        ui::render_footer("left/right: switch tab", state_->refresh_error(kPanel)),
+        ui::render_footer("", state_->refresh_error(kPanel)),
     });
 }
 
