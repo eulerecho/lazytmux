@@ -5,6 +5,7 @@
 #include <lazytmux/panels/status.hpp>
 #include <lazytmux/panels/windows.hpp>
 #include <lazytmux/ui/app.hpp>
+#include <lazytmux/ui/panel.hpp>
 #include <lazytmux/views/main.hpp>
 
 #include <ftxui/component/component.hpp>
@@ -156,6 +157,22 @@ lazytmux::ui::PanelSpec panel_spec(std::string id, Panel& panel) {
     };
 }
 
+lazytmux::ui::PanelSpec status_summary_spec() {
+    return lazytmux::ui::PanelSpec{
+        .id = lazytmux::ui::PanelId{"status"},
+        .render =
+            [](bool focused) {
+                return ftxui::vbox({
+                    lazytmux::ui::render_panel_title("[1]-Status", focused),
+                    ftxui::text("lazytmux -> ee.feat-panels-main-views"),
+                });
+            },
+        .handle_key = [](const lazytmux::ui::Key&) -> std::optional<lazytmux::ui::Action> {
+            return std::nullopt;
+        },
+    };
+}
+
 lazytmux::ui::PanelSpec main_spec(lazytmux::views::MainView& view) {
     return lazytmux::ui::PanelSpec{
         .id = lazytmux::ui::PanelId{"main"},
@@ -183,27 +200,40 @@ lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
             return std::move(element) | ftxui::border;
         };
 
+        auto command_log = ftxui::vbox({
+                               ftxui::text("Command log"),
+                               ftxui::text("  tmux capture-pane -p -t %1 -S -"),
+                           }) |
+                           ftxui::border | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 4);
+
+        auto keybar = ftxui::hbox({
+            ftxui::text("Focus: tab"),
+            ftxui::text(" | "),
+            ftxui::text("Filter: f"),
+            ftxui::text(" | "),
+            ftxui::text("Select: up/down"),
+            ftxui::text(" | "),
+            ftxui::text("Quit: q"),
+            ftxui::text(" | "),
+            ftxui::text("Keybindings: ?"),
+        }) | ftxui::color(ftxui::Color::Cyan);
+
         auto sidebar = ftxui::vbox({
+                           take("status") | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 4),
                            take("sessions") | ftxui::flex,
                            take("windows") | ftxui::flex,
                            take("panes") | ftxui::flex,
+                           take("snapshots") | ftxui::flex,
                        }) |
-                       ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 44);
+                       ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 66);
 
-        auto main_and_status = ftxui::hbox({
+        auto detail = ftxui::vbox({
             take("main") | ftxui::flex,
-            take("status") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 34),
+            std::move(command_log),
+            std::move(keybar),
         });
 
-        auto details = ftxui::vbox({
-            std::move(main_and_status) | ftxui::flex,
-            take("snapshots") | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 9),
-        });
-
-        return ftxui::hbox({
-            std::move(sidebar),
-            std::move(details) | ftxui::flex,
-        });
+        return ftxui::hbox({std::move(sidebar), std::move(detail) | ftxui::flex});
     };
 }
 
@@ -217,7 +247,6 @@ int main() {
     lazytmux::AppState state;
     load_fake_state(state);
 
-    panels::StatusPanel status{state};
     panels::SessionsPanel sessions{state};
     panels::WindowsPanel windows{state};
     panels::PanesPanel panes{state};
@@ -226,7 +255,7 @@ int main() {
     (void)main_view.refresh();
 
     ui::App app;
-    app.register_panel(panel_spec("status", status));
+    app.register_panel(status_summary_spec());
     app.register_panel(panel_spec("sessions", sessions));
     app.register_panel(panel_spec("windows", windows));
     app.register_panel(panel_spec("panes", panes));
