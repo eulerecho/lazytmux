@@ -225,7 +225,7 @@ lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
                            take("panes") | ftxui::flex,
                            take("snapshots") | ftxui::flex,
                        }) |
-                       ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 66);
+                       ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 54);
 
         auto detail = ftxui::vbox({
             take("main") | ftxui::flex,
