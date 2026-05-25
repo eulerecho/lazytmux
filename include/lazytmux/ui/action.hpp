@@ -27,6 +27,12 @@ struct FocusPrevious {
     bool operator==(const FocusPrevious&) const = default;
 };
 
+struct FocusPanel {
+    std::string id;
+
+    bool operator==(const FocusPanel&) const = default;
+};
+
 struct Refresh {
     bool operator==(const Refresh&) const = default;
 };
@@ -50,8 +56,14 @@ struct ShowNotification {
     bool operator==(const ShowNotification&) const = default;
 };
 
-using Action =
-    std::variant<Quit, FocusNext, FocusPrevious, Refresh, OpenPopup, ClosePopup, ShowNotification>;
+using Action = std::variant<Quit,
+                            FocusNext,
+                            FocusPrevious,
+                            FocusPanel,
+                            Refresh,
+                            OpenPopup,
+                            ClosePopup,
+                            ShowNotification>;
 
 namespace detail {
 

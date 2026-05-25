@@ -22,6 +22,8 @@ App::App() {
     dispatcher_.on<Quit>([this](const Quit&) { quit_requested_ = true; });
     dispatcher_.on<FocusNext>([this](const FocusNext&) { (void)focus_.next(); });
     dispatcher_.on<FocusPrevious>([this](const FocusPrevious&) { (void)focus_.prev(); });
+    dispatcher_.on<FocusPanel>(
+        [this](const FocusPanel& action) { (void)focus_.focus(PanelId{action.id}); });
     dispatcher_.on<OpenPopup>([this](const OpenPopup& action) { (void)open_popup(action.id); });
     dispatcher_.on<ClosePopup>([this](const ClosePopup& action) {
         if (action.id.empty()) {

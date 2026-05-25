@@ -67,6 +67,23 @@ TEST(AppTest, KeybindActionBypassesPanelEvent) {
     EXPECT_EQ(panel_keys, 0);
 }
 
+TEST(AppTest, FocusPanelActionSelectsMatchingPanel) {
+    App app;
+    int sessions_keys = 0;
+    int details_keys = 0;
+    app.register_panel(panel("sessions", &sessions_keys));
+    app.register_panel(panel("details", &details_keys));
+    ASSERT_TRUE(app.keymap().bind(
+        KeyScope::global(), KeyChord::single(Key::character('2')), FocusPanel{.id = "details"}));
+
+    EXPECT_TRUE(app.handle_key(Key::character('2'), 100));
+
+    ASSERT_TRUE(app.focus().current().has_value());
+    EXPECT_EQ(app.focus().current()->as_str(), "details");
+    EXPECT_EQ(sessions_keys, 0);
+    EXPECT_EQ(details_keys, 0);
+}
+
 TEST(AppTest, ActionHandlerCanOpenPopup) {
     App app;
     app.register_panel(panel("sessions"));

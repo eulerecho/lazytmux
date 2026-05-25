@@ -316,6 +316,13 @@ lazytmux::ui::PanelSpec main_spec() {
     };
 }
 
+void bind_focus_key(lazytmux::ui::App& app, char key, std::string panel_id) {
+    namespace ui = lazytmux::ui;
+    (void)app.keymap().bind(ui::KeyScope::global(),
+                            ui::KeyChord::single(ui::Key::character(key)),
+                            ui::FocusPanel{.id = std::move(panel_id)});
+}
+
 lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
     namespace ui = lazytmux::ui;
     return [](std::vector<ui::RenderedPanel> panels) {
@@ -352,7 +359,7 @@ lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
             ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 4);
 
         auto keybar = ftxui::hbox({
-            ftxui::text("Focus: tab"),
+            ftxui::text("Focus: tab/0-5"),
             ftxui::text(" | "),
             ftxui::text("Filter: f"),
             ftxui::text(" | "),
@@ -422,6 +429,12 @@ int main() {
     (void)app.keymap().bind(ui::KeyScope::global(),
                             ui::KeyChord::single(ui::Key::named(ui::KeyCode::kTab, true)),
                             ui::FocusPrevious{});
+    bind_focus_key(app, '0', "main");
+    bind_focus_key(app, '1', "status");
+    bind_focus_key(app, '2', "sessions");
+    bind_focus_key(app, '3', "windows");
+    bind_focus_key(app, '4', "panes");
+    bind_focus_key(app, '5', "snapshots");
 
     auto screen = ftxui::ScreenInteractive::Fullscreen();
     auto component = ftxui::Renderer([&] {
