@@ -124,7 +124,7 @@ ftxui::Element SnapshotsPanel::render(bool focused) const {
                 ftxui::text(snapshot.path.filename().string()) |
                     ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, 36),
             });
-            if (selected) {
+            if (selected && focused) {
                 line = line | ftxui::inverted;
             }
             rows.push_back(std::move(line));

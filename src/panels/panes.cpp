@@ -98,13 +98,13 @@ ftxui::Element PanesPanel::render(bool focused) const {
                 state_->selected_pane().has_value() && *state_->selected_pane() == pane.id;
             auto line = ftxui::hbox({
                 ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
-                ftxui::text(pane.active ? "A" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
+                ftxui::text(pane.active ? "*" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
                 ftxui::text(std::to_string(pane.index)) |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 4),
                 ftxui::text(pane.command) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12),
                 ftxui::text(pane.current_path) | ftxui::flex,
             });
-            if (selected) {
+            if (selected && focused) {
                 line = line | ftxui::inverted;
             }
             rows.push_back(std::move(line));

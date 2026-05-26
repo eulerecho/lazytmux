@@ -99,12 +99,12 @@ ftxui::Element WindowsPanel::render(bool focused) const {
                 state_->selected_window().has_value() && *state_->selected_window() == window.id;
             auto line = ftxui::hbox({
                 ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
-                ftxui::text(window.active ? "A" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
+                ftxui::text(window.active ? "*" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
                 ftxui::text(window_label(window)) | ftxui::flex,
                 ftxui::text(std::to_string(window.panes) + " panes") |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 10),
             });
-            if (selected) {
+            if (selected && focused) {
                 line = line | ftxui::inverted;
             }
             rows.push_back(std::move(line));

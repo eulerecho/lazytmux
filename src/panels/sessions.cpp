@@ -101,13 +101,13 @@ ftxui::Element SessionsPanel::render(bool focused) const {
                                   *state_->selected_session() == session.name;
             auto line = ftxui::hbox({
                 ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
-                ftxui::text(session.attached ? "A" : " ") |
+                ftxui::text(session.attached ? "*" : " ") |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
                 ftxui::text(std::string{session.name.as_str()}) | ftxui::flex,
                 ftxui::text(std::to_string(session.windows) + "w") |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 6),
             });
-            if (selected) {
+            if (selected && focused) {
                 line = line | ftxui::inverted;
             }
             rows.push_back(std::move(line));

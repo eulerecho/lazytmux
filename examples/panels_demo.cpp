@@ -137,8 +137,8 @@ void load_fake_state(lazytmux::AppState& state) {
     });
 }
 
-ftxui::Element selected_row(ftxui::Element row, bool selected) {
-    if (selected) {
+ftxui::Element selected_row(ftxui::Element row, bool selected, bool focused) {
+    if (selected && focused) {
         return std::move(row) | ftxui::inverted;
     }
     return row;
@@ -167,7 +167,9 @@ template <typename Panel, typename RenderBody>
 lazytmux::ui::PanelSpec body_panel_spec(std::string id, Panel& panel, RenderBody render_body) {
     return lazytmux::ui::PanelSpec{
         .id = lazytmux::ui::PanelId{std::move(id)},
-        .render = [render_body = std::move(render_body)](bool) { return render_body(); },
+        .render = [render_body = std::move(render_body)](bool focused) {
+            return render_body(focused);
+        },
         .handle_key = [&panel](const lazytmux::ui::Key& key) { return panel.handle_key(key); },
     };
 }
@@ -181,7 +183,8 @@ lazytmux::ui::PanelSpec status_summary_spec() {
 }
 
 ftxui::Element render_sessions_body(const lazytmux::AppState& state,
-                                    const lazytmux::panels::SessionsPanel& panel) {
+                                    const lazytmux::panels::SessionsPanel& panel,
+                                    bool focused) {
     ftxui::Elements rows;
     add_filter_row(rows, state, lazytmux::PanelKind::kSessions);
 
@@ -200,19 +203,21 @@ ftxui::Element render_sessions_body(const lazytmux::AppState& state,
         rows.push_back(selected_row(
             ftxui::hbox({
                 ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
-                ftxui::text(session.attached ? "A" : " ") |
+                ftxui::text(session.attached ? "*" : " ") |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
                 ftxui::text(std::string{session.name.as_str()}) | ftxui::flex,
                 ftxui::text(std::to_string(session.windows) + "w") |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 6),
             }),
-            selected));
+            selected,
+            focused));
     }
     return ftxui::vbox(std::move(rows));
 }
 
 ftxui::Element render_windows_body(const lazytmux::AppState& state,
-                                   const lazytmux::panels::WindowsPanel& panel) {
+                                   const lazytmux::panels::WindowsPanel& panel,
+                                   bool focused) {
     ftxui::Elements rows;
     add_filter_row(rows, state, lazytmux::PanelKind::kWindows);
 
@@ -235,18 +240,20 @@ ftxui::Element render_windows_body(const lazytmux::AppState& state,
         rows.push_back(selected_row(
             ftxui::hbox({
                 ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
-                ftxui::text(window.active ? "A" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
+                ftxui::text(window.active ? "*" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
                 ftxui::text(std::to_string(window.index) + ":" + window.name) | ftxui::flex,
                 ftxui::text(std::to_string(window.panes) + " panes") |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 10),
             }),
-            selected));
+            selected,
+            focused));
     }
     return ftxui::vbox(std::move(rows));
 }
 
 ftxui::Element render_panes_body(const lazytmux::AppState& state,
-                                 const lazytmux::panels::PanesPanel& panel) {
+                                 const lazytmux::panels::PanesPanel& panel,
+                                 bool focused) {
     ftxui::Elements rows;
     add_filter_row(rows, state, lazytmux::PanelKind::kPanes);
 
@@ -268,19 +275,21 @@ ftxui::Element render_panes_body(const lazytmux::AppState& state,
         rows.push_back(selected_row(
             ftxui::hbox({
                 ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
-                ftxui::text(pane.active ? "A" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
+                ftxui::text(pane.active ? "*" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
                 ftxui::text(std::to_string(pane.index)) |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 4),
                 ftxui::text(pane.command) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12),
                 ftxui::text(pane.current_path) | ftxui::flex,
             }),
-            selected));
+            selected,
+            focused));
     }
     return ftxui::vbox(std::move(rows));
 }
 
 ftxui::Element render_snapshots_body(const lazytmux::AppState& state,
-                                     const lazytmux::panels::SnapshotsPanel& panel) {
+                                     const lazytmux::panels::SnapshotsPanel& panel,
+                                     bool focused) {
     ftxui::Elements rows;
     add_filter_row(rows, state, lazytmux::PanelKind::kSnapshots);
 
@@ -303,7 +312,8 @@ ftxui::Element render_snapshots_body(const lazytmux::AppState& state,
                 ftxui::text(snapshot.path.filename().string()) |
                     ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, 36),
             }),
-            selected));
+            selected,
+            focused));
     }
     return ftxui::vbox(std::move(rows));
 }
@@ -358,7 +368,7 @@ lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
                 ftxui::LIGHT) |
             ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 4);
 
-        auto keybar = ftxui::hbox({
+        auto footer = ftxui::hbox({
             ftxui::text("Focus: tab/0-5"),
             ftxui::text(" | "),
             ftxui::text("Filter: f"),
@@ -383,10 +393,12 @@ lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
         auto detail = ftxui::vbox({
             windowed("[0]-Pane Capture", "main") | ftxui::flex,
             std::move(command_log),
-            std::move(keybar),
         });
 
-        return ftxui::hbox({std::move(sidebar), std::move(detail) | ftxui::flex});
+        return ftxui::vbox({
+            ftxui::hbox({std::move(sidebar), std::move(detail) | ftxui::flex}) | ftxui::flex,
+            std::move(footer),
+        });
     };
 }
 
@@ -406,17 +418,17 @@ int main() {
 
     ui::App app;
     app.register_panel(status_summary_spec());
-    app.register_panel(body_panel_spec("sessions", sessions, [&] {
-        return render_sessions_body(state, sessions);
+    app.register_panel(body_panel_spec("sessions", sessions, [&](bool focused) {
+        return render_sessions_body(state, sessions, focused);
     }));
-    app.register_panel(body_panel_spec("windows", windows, [&] {
-        return render_windows_body(state, windows);
+    app.register_panel(body_panel_spec("windows", windows, [&](bool focused) {
+        return render_windows_body(state, windows, focused);
     }));
-    app.register_panel(body_panel_spec("panes", panes, [&] {
-        return render_panes_body(state, panes);
+    app.register_panel(body_panel_spec("panes", panes, [&](bool focused) {
+        return render_panes_body(state, panes, focused);
     }));
-    app.register_panel(body_panel_spec("snapshots", snapshots, [&] {
-        return render_snapshots_body(state, snapshots);
+    app.register_panel(body_panel_spec("snapshots", snapshots, [&](bool focused) {
+        return render_snapshots_body(state, snapshots, focused);
     }));
     app.register_panel(main_spec());
     app.set_panel_layout(lazygit_layout());

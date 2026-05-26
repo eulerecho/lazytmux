@@ -123,7 +123,7 @@ TEST(PanesPanelTest, CommandPathAndActiveMarkerRender) {
 
     EXPECT_NE(rendered.find("nvim"), std::string::npos);
     EXPECT_NE(rendered.find("/home/pratik/repo"), std::string::npos);
-    EXPECT_NE(rendered.find("A"), std::string::npos);
+    EXPECT_NE(rendered.find("*"), std::string::npos);
 }
 
 TEST(PanesPanelTest, FilterMatchesCommandOrPath) {

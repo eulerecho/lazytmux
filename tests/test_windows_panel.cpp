@@ -122,7 +122,7 @@ TEST(WindowsPanelTest, ActiveMarkerRenders) {
     const auto rendered = render_to_string(panel.render(true));
 
     EXPECT_NE(rendered.find("editor"), std::string::npos);
-    EXPECT_NE(rendered.find("A"), std::string::npos);
+    EXPECT_NE(rendered.find("*"), std::string::npos);
 }
 
 TEST(WindowsPanelTest, FilterNarrowsRenderedList) {
