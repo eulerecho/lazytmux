@@ -366,7 +366,7 @@ lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
                 ftxui::text("Command log"),
                 ftxui::text("  tmux capture-pane -p -t %1 -S -"),
                 ftxui::LIGHT) |
-            ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 4);
+            ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 3);
 
         auto footer = ftxui::hbox({
             ftxui::text("Focus: tab/0-5"),

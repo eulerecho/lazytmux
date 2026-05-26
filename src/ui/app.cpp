@@ -134,10 +134,11 @@ ftxui::Element App::render(int width, int height) const {
         return render_too_small(width, height);
     }
 
-    auto base = ftxui::vbox({
-        render_panels() | ftxui::flex,
-        render_notifications(),
-    });
+    auto base = notifications_.empty() ? render_panels()
+                                       : ftxui::vbox({
+                                             render_panels() | ftxui::flex,
+                                             render_notifications(),
+                                         });
 
     const auto popup = top_popup();
     if (!popup.has_value()) {
