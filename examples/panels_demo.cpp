@@ -10,12 +10,15 @@
 
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/screen_interactive.hpp>
+#include <ftxui/dom/node.hpp>
+#include <ftxui/screen/screen.hpp>
 #include <ftxui/screen/terminal.hpp>
 
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -88,6 +91,96 @@ constexpr std::string_view kDemoCapture =
     "\x1b[1;32mready\x1b[0m lazytmux panels demo\n"
     "$ git status --short\n"
     "## ee.feat-panels-main-views\n";
+
+class TitledBorder final : public ftxui::Node {
+public:
+    TitledBorder(ftxui::Element title,
+                 ftxui::Element content,
+                 std::optional<ftxui::Color> border_color)
+        : Node(ftxui::Elements{std::move(content), std::move(title)}),
+          border_color_(border_color) {}
+
+    void ComputeRequirement() override {
+        Node::ComputeRequirement();
+        requirement_ = children_[0]->requirement();
+        requirement_.min_x += 2;
+        requirement_.min_y += 2;
+        requirement_.min_x = std::max(requirement_.min_x, children_[1]->requirement().min_x + 2);
+        requirement_.focused.box.x_min++;
+        requirement_.focused.box.x_max++;
+        requirement_.focused.box.y_min++;
+        requirement_.focused.box.y_max++;
+    }
+
+    void SetBox(ftxui::Box box) override {
+        Node::SetBox(box);
+
+        auto title_box = ftxui::Box{
+            .x_min = box.x_min + 1,
+            .x_max = std::min(box.x_max - 1, box.x_min + children_[1]->requirement().min_x),
+            .y_min = box.y_min,
+            .y_max = box.y_min,
+        };
+        children_[1]->SetBox(title_box);
+
+        box.x_min++;
+        box.x_max--;
+        box.y_min++;
+        box.y_max--;
+        children_[0]->SetBox(box);
+    }
+
+    void Render(ftxui::Screen& screen) override {
+        children_[0]->Render(screen);
+        if (box_.x_min >= box_.x_max || box_.y_min >= box_.y_max) {
+            return;
+        }
+
+        screen.at(box_.x_min, box_.y_min) = "┌";
+        screen.at(box_.x_max, box_.y_min) = "┐";
+        screen.at(box_.x_min, box_.y_max) = "└";
+        screen.at(box_.x_max, box_.y_max) = "┘";
+
+        for (int x = box_.x_min + 1; x < box_.x_max; ++x) {
+            auto& top = screen.PixelAt(x, box_.y_min);
+            auto& bottom = screen.PixelAt(x, box_.y_max);
+            top.character = "─";
+            bottom.character = "─";
+            top.automerge = true;
+            bottom.automerge = true;
+        }
+        for (int y = box_.y_min + 1; y < box_.y_max; ++y) {
+            auto& left = screen.PixelAt(box_.x_min, y);
+            auto& right = screen.PixelAt(box_.x_max, y);
+            left.character = "│";
+            right.character = "│";
+            left.automerge = true;
+            right.automerge = true;
+        }
+
+        children_[1]->Render(screen);
+        if (!border_color_.has_value()) {
+            return;
+        }
+        for (int x = box_.x_min; x <= box_.x_max; ++x) {
+            screen.PixelAt(x, box_.y_min).foreground_color = *border_color_;
+            screen.PixelAt(x, box_.y_max).foreground_color = *border_color_;
+        }
+        for (int y = box_.y_min; y <= box_.y_max; ++y) {
+            screen.PixelAt(box_.x_min, y).foreground_color = *border_color_;
+            screen.PixelAt(box_.x_max, y).foreground_color = *border_color_;
+        }
+    }
+
+private:
+    std::optional<ftxui::Color> border_color_;
+};
+
+ftxui::Element titled_border(ftxui::Element title,
+                             ftxui::Element content,
+                             std::optional<ftxui::Color> border_color = std::nullopt) {
+    return std::make_shared<TitledBorder>(std::move(title), std::move(content), border_color);
+}
 
 void load_fake_state(lazytmux::AppState& state) {
     state.set_server_info(lazytmux::tmux::ServerInfo{
@@ -354,11 +447,15 @@ lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
         };
 
         auto windowed = [&](std::string_view title, std::string_view id) {
+            const bool is_focused = focused(id);
             auto title_element = ftxui::text(std::string{title});
-            if (focused(id)) {
+            auto border_color = std::optional<ftxui::Color>{};
+            if (is_focused) {
                 title_element = title_element | ftxui::color(ftxui::Color::GreenLight);
+                border_color = ftxui::Color::GreenLight;
             }
-            return ftxui::window(std::move(title_element), take(id) | ftxui::flex, ftxui::LIGHT);
+            return titled_border(
+                std::move(title_element), take(id) | ftxui::flex, border_color);
         };
 
         auto command_log =
