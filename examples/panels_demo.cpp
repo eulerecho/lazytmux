@@ -458,6 +458,11 @@ lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
                 std::move(title_element), take(id) | ftxui::flex, border_color);
         };
 
+        auto list_window = [&](std::string_view title, std::string_view id) {
+            return windowed(title, id) | ftxui::size(ftxui::HEIGHT, ftxui::GREATER_THAN, 8) |
+                   ftxui::flex;
+        };
+
         auto command_log =
             ftxui::window(
                 ftxui::text("Command log"),
@@ -480,10 +485,10 @@ lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
         auto sidebar = ftxui::vbox({
                            windowed("[1]-Status", "status") |
                                ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 4),
-                           windowed("[2]-Sessions", "sessions") | ftxui::flex,
-                           windowed("[3]-Windows", "windows") | ftxui::flex,
-                           windowed("[4]-Panes", "panes") | ftxui::flex,
-                           windowed("[5]-Snapshots", "snapshots") | ftxui::flex,
+                           list_window("[2]-Sessions", "sessions"),
+                           list_window("[3]-Windows", "windows"),
+                           list_window("[4]-Panes", "panes"),
+                           list_window("[5]-Snapshots", "snapshots"),
                        }) |
                        ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 54);
 
