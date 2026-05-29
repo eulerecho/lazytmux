@@ -541,7 +541,7 @@ lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
                            list_window("[4]-Panes", "panes"),
                            list_window("[5]-Snapshots", "snapshots"),
                        }) |
-                       ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 54);
+                       ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 44);
 
         auto detail = ftxui::vbox({
             windowed("[0]-Pane Capture", "main") | ftxui::flex,
