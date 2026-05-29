@@ -7,6 +7,7 @@
 #include <lazytmux/snapshots/ops.hpp>
 #include <lazytmux/ui/app.hpp>
 #include <lazytmux/ui/panel.hpp>
+#include <lazytmux/ui/popups/help.hpp>
 
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/screen_interactive.hpp>
@@ -267,6 +268,15 @@ lazytmux::ui::PanelSpec body_panel_spec(std::string id, Panel& panel, RenderBody
     };
 }
 
+template <typename Popup>
+lazytmux::ui::PopupSpec popup_spec(Popup& popup) {
+    return lazytmux::ui::PopupSpec{
+        .id = popup.id(),
+        .render = [&popup](bool focused) { return popup.render(focused); },
+        .handle_key = [&popup](const lazytmux::ui::Key& key) { return popup.handle_key(key); },
+    };
+}
+
 lazytmux::ui::PanelSpec status_summary_spec() {
     return lazytmux::ui::PanelSpec{
         .id = lazytmux::ui::PanelId{"status"},
@@ -426,6 +436,47 @@ void bind_focus_key(lazytmux::ui::App& app, char key, std::string panel_id) {
                             ui::FocusPanel{.id = std::move(panel_id)});
 }
 
+lazytmux::ui::popups::HelpPopup help_popup() {
+    namespace ui = lazytmux::ui;
+    namespace popups = lazytmux::ui::popups;
+    return popups::HelpPopup{popups::HelpPopupConfig{
+        .popup =
+            ui::PopupConfig{
+                .id = "help",
+                .title = "Keybindings",
+                .cancel_enabled = true,
+                .cancel_action = std::nullopt,
+                .sizing = ui::PopupSizing{.width = 76, .height = 18},
+            },
+        .commands =
+            {
+                popups::HelpCommand{.scope = "", .key = "q", .description = "quit"},
+                popups::HelpCommand{.scope = "", .key = "?", .description = "open keybindings"},
+                popups::HelpCommand{.scope = "", .key = "Tab", .description = "focus next panel"},
+                popups::HelpCommand{.scope = "", .key = "Shift-Tab",
+                                    .description = "focus previous panel"},
+                popups::HelpCommand{.scope = "", .key = "0", .description = "focus pane capture"},
+                popups::HelpCommand{.scope = "", .key = "1", .description = "focus status"},
+                popups::HelpCommand{.scope = "", .key = "2", .description = "focus sessions"},
+                popups::HelpCommand{.scope = "", .key = "3", .description = "focus windows"},
+                popups::HelpCommand{.scope = "", .key = "4", .description = "focus panes"},
+                popups::HelpCommand{.scope = "", .key = "5", .description = "focus snapshots"},
+                popups::HelpCommand{.scope = "lists", .key = "f or /",
+                                    .description = "enter filter"},
+                popups::HelpCommand{.scope = "lists", .key = "Esc",
+                                    .description = "leave filter or close popup"},
+                popups::HelpCommand{.scope = "lists", .key = "Up/Down",
+                                    .description = "move selection"},
+                popups::HelpCommand{.scope = "lists", .key = "Home/End",
+                                    .description = "jump to first or last item"},
+                popups::HelpCommand{.scope = "lists", .key = "PageUp/PageDown",
+                                    .description = "move by a page"},
+            },
+        .empty_text = "No commands",
+        .visible_rows = 12,
+    }};
+}
+
 lazytmux::ui::PanelLayoutRenderer lazygit_layout() {
     namespace ui = lazytmux::ui;
     return [](std::vector<ui::RenderedPanel> panels) {
@@ -517,6 +568,7 @@ int main() {
     panels::WindowsPanel windows{state};
     panels::PanesPanel panes{state};
     panels::SnapshotsPanel snapshots{state};
+    auto help = help_popup();
 
     ui::App app;
     app.register_panel(status_summary_spec());
@@ -533,6 +585,7 @@ int main() {
         return render_snapshots_body(state, snapshots, focused);
     }));
     app.register_panel(main_spec());
+    app.register_popup(popup_spec(help));
     app.set_panel_layout(lazygit_layout());
 
     (void)app.keymap().bind(ui::KeyScope::global(), ui::KeyChord::single(ui::Key::character('q')),
@@ -543,6 +596,8 @@ int main() {
     (void)app.keymap().bind(ui::KeyScope::global(),
                             ui::KeyChord::single(ui::Key::named(ui::KeyCode::kTab, true)),
                             ui::FocusPrevious{});
+    (void)app.keymap().bind(ui::KeyScope::global(), ui::KeyChord::single(ui::Key::character('?')),
+                            ui::OpenPopup{.id = "help"});
     bind_focus_key(app, '0', "main");
     bind_focus_key(app, '1', "status");
     bind_focus_key(app, '2', "sessions");
