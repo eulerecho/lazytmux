@@ -52,6 +52,7 @@ target_sources(lazytmux_core
         src/frecency.cpp
         src/frecency_rank.cpp
         src/frecency_store.cpp
+        src/keybinds.cpp
         src/io/process.cpp
         src/nesting.cpp
         src/panels/panes.cpp
@@ -137,6 +138,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_help_popup.cpp
         tests/test_ids.cpp
         tests/test_input_popup.cpp
+        tests/test_keybinds.cpp
         tests/test_list_picker_popup.cpp
         tests/test_main_view.cpp
         tests/test_nesting.cpp
