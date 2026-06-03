@@ -1,0 +1,320 @@
+#pragma once
+
+#include <lazytmux/tmux/commands.hpp>
+#include <lazytmux/tmux/ids.hpp>
+
+#include <array>
+#include <cstddef>
+#include <deque>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <variant>
+
+/// @file
+/// @brief Typed application actions for TUI keybindings and handlers.
+
+namespace lazytmux::actions {
+
+enum class ActionGroup {
+    kApp,
+    kSessions,
+    kWindows,
+    kPanes,
+    kTemplates,
+    kSnapshots,
+    kPopups,
+};
+
+struct ActionMetadata {
+    std::string_view name;
+    ActionGroup group;
+};
+
+struct Quit {
+    bool operator==(const Quit&) const = default;
+};
+
+struct Refresh {
+    bool operator==(const Refresh&) const = default;
+};
+
+struct FocusNext {
+    bool operator==(const FocusNext&) const = default;
+};
+
+struct FocusPrevious {
+    bool operator==(const FocusPrevious&) const = default;
+};
+
+struct FocusPanel {
+    std::string panel_id;
+
+    bool operator==(const FocusPanel&) const = default;
+};
+
+struct FocusFilter {
+    bool operator==(const FocusFilter&) const = default;
+};
+
+struct OpenHelp {
+    bool operator==(const OpenHelp&) const = default;
+};
+
+struct AttachSession {
+    tmux::SessionName session;
+
+    bool operator==(const AttachSession&) const = default;
+};
+
+struct SwitchSession {
+    tmux::SwitchTarget target;
+
+    bool operator==(const SwitchSession&) const = default;
+};
+
+struct NewSession {
+    tmux::SessionName session;
+    std::filesystem::path path;
+    bool detached{};
+
+    bool operator==(const NewSession&) const = default;
+};
+
+struct RenameSession {
+    tmux::SessionName session;
+    tmux::SessionName new_name;
+
+    bool operator==(const RenameSession&) const = default;
+};
+
+struct KillSession {
+    tmux::SessionName session;
+
+    bool operator==(const KillSession&) const = default;
+};
+
+struct NewWindow {
+    tmux::SessionName session;
+    std::string name;
+    std::filesystem::path path;
+
+    bool operator==(const NewWindow&) const = default;
+};
+
+struct RenameWindow {
+    tmux::WindowId window;
+    std::string name;
+
+    bool operator==(const RenameWindow&) const = default;
+};
+
+struct KillWindow {
+    tmux::WindowId window;
+
+    bool operator==(const KillWindow&) const = default;
+};
+
+struct SwapWindows {
+    tmux::WindowId lhs;
+    tmux::WindowId rhs;
+
+    bool operator==(const SwapWindows&) const = default;
+};
+
+struct MoveWindow {
+    tmux::WindowId window;
+    tmux::SessionName destination_session;
+
+    bool operator==(const MoveWindow&) const = default;
+};
+
+struct SplitPane {
+    tmux::PaneId pane;
+    std::filesystem::path path;
+    tmux::SplitDirection direction{tmux::SplitDirection::kHorizontal};
+
+    bool operator==(const SplitPane&) const = default;
+};
+
+struct KillPane {
+    tmux::PaneId pane;
+
+    bool operator==(const KillPane&) const = default;
+};
+
+struct RotatePanes {
+    tmux::WindowId window;
+    tmux::RotateDirection direction{tmux::RotateDirection::kDown};
+
+    bool operator==(const RotatePanes&) const = default;
+};
+
+struct BreakPane {
+    tmux::PaneId pane;
+
+    bool operator==(const BreakPane&) const = default;
+};
+
+struct JoinPane {
+    tmux::PaneId pane;
+    tmux::WindowId destination;
+
+    bool operator==(const JoinPane&) const = default;
+};
+
+struct TogglePaneZoom {
+    tmux::PaneId pane;
+
+    bool operator==(const TogglePaneZoom&) const = default;
+};
+
+struct SendKeys {
+    tmux::PaneId pane;
+    std::string keys;
+    tmux::SendEnter enter{tmux::SendEnter::kNo};
+
+    bool operator==(const SendKeys&) const = default;
+};
+
+struct OpenTemplatePicker {
+    bool operator==(const OpenTemplatePicker&) const = default;
+};
+
+struct MaterializeTemplate {
+    tmux::SessionName session;
+    tmux::TemplateName template_name;
+    std::filesystem::path path;
+
+    bool operator==(const MaterializeTemplate&) const = default;
+};
+
+struct RefreshSnapshots {
+    bool operator==(const RefreshSnapshots&) const = default;
+};
+
+struct RestoreSnapshot {
+    std::filesystem::path path;
+
+    bool operator==(const RestoreSnapshot&) const = default;
+};
+
+struct DeleteSnapshot {
+    std::filesystem::path path;
+
+    bool operator==(const DeleteSnapshot&) const = default;
+};
+
+struct ConfirmAccepted {
+    std::string popup_id;
+
+    bool operator==(const ConfirmAccepted&) const = default;
+};
+
+struct ConfirmRejected {
+    std::string popup_id;
+
+    bool operator==(const ConfirmRejected&) const = default;
+};
+
+struct InputSubmitted {
+    std::string popup_id;
+    std::string value;
+
+    bool operator==(const InputSubmitted&) const = default;
+};
+
+struct PickerSubmitted {
+    std::string popup_id;
+    std::string choice_id;
+
+    bool operator==(const PickerSubmitted&) const = default;
+};
+
+using Action = std::variant<Quit,
+                            Refresh,
+                            FocusNext,
+                            FocusPrevious,
+                            FocusPanel,
+                            FocusFilter,
+                            OpenHelp,
+                            AttachSession,
+                            SwitchSession,
+                            NewSession,
+                            RenameSession,
+                            KillSession,
+                            NewWindow,
+                            RenameWindow,
+                            KillWindow,
+                            SwapWindows,
+                            MoveWindow,
+                            SplitPane,
+                            KillPane,
+                            RotatePanes,
+                            BreakPane,
+                            JoinPane,
+                            TogglePaneZoom,
+                            SendKeys,
+                            OpenTemplatePicker,
+                            MaterializeTemplate,
+                            RefreshSnapshots,
+                            RestoreSnapshot,
+                            DeleteSnapshot,
+                            ConfirmAccepted,
+                            ConfirmRejected,
+                            InputSubmitted,
+                            PickerSubmitted>;
+
+[[nodiscard]] ActionMetadata action_metadata(const Action& action);
+[[nodiscard]] std::string_view action_name(const Action& action);
+[[nodiscard]] ActionGroup action_group(const Action& action);
+[[nodiscard]] std::string_view action_group_name(ActionGroup group);
+
+namespace detail {
+
+template <typename T, typename Variant>
+struct VariantIndex;
+
+template <typename T, typename... Rest>
+struct VariantIndex<T, std::variant<T, Rest...>> : std::integral_constant<std::size_t, 0> {};
+
+template <typename T, typename First, typename... Rest>
+struct VariantIndex<T, std::variant<First, Rest...>>
+    : std::integral_constant<std::size_t, 1 + VariantIndex<T, std::variant<Rest...>>::value> {};
+
+template <typename T>
+inline constexpr std::size_t kActionIndex = VariantIndex<T, Action>::value;
+
+}  // namespace detail
+
+/// @brief Dispatch table for typed application actions.
+class Dispatcher {
+public:
+    template <typename T>
+    using HandlerFor = std::function<void(const T&)>;
+
+    template <typename T>
+    void on(HandlerFor<T> handler) {
+        handlers_[detail::kActionIndex<T>] = [handler = std::move(handler)](const Action& action) {
+            handler(std::get<T>(action));
+        };
+    }
+
+    void dispatch(Action action);
+    void enqueue(Action action);
+
+private:
+    using Handler = std::function<void(const Action&)>;
+
+    void drain();
+
+    std::array<std::optional<Handler>, std::variant_size_v<Action>> handlers_;
+    std::deque<Action> pending_;
+    bool dispatching_{};
+};
+
+}  // namespace lazytmux::actions

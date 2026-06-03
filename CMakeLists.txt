@@ -39,6 +39,7 @@ target_sources(lazytmux_core
     PRIVATE
         src/cmdmode/commands.cpp
         src/cmdmode/parse.cpp
+        src/actions.cpp
         src/ansi.cpp
         src/app_state.cpp
         src/cli.cpp
@@ -118,6 +119,7 @@ if(LAZYTMUX_BUILD_TESTS)
     include(GoogleTest)
 
     add_executable(test_scaffold
+        tests/test_actions.cpp
         tests/test_ansi.cpp
         tests/test_cmdmode.cpp
         tests/test_app_state.cpp
