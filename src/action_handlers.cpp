@@ -1,5 +1,6 @@
 #include <lazytmux/action_handlers.hpp>
 
+#include <algorithm>
 #include <expected>
 #include <span>
 #include <type_traits>
@@ -50,6 +51,12 @@ Result<void> ActionHandler::handle(const Action& action) {
                 return handle_new_session(concrete);
             } else if constexpr (std::is_same_v<T, RenameSession>) {
                 return handle_rename_session(concrete);
+            } else if constexpr (std::is_same_v<T, KillSession>) {
+                return handle_kill_session(concrete);
+            } else if constexpr (std::is_same_v<T, ConfirmAccepted>) {
+                return handle_confirm_accepted(concrete);
+            } else if constexpr (std::is_same_v<T, ConfirmRejected>) {
+                return handle_confirm_rejected(concrete);
             } else {
                 return {};
             }
@@ -120,9 +127,76 @@ Result<void> ActionHandler::handle_rename_session(const RenameSession& action) {
     return {};
 }
 
+Result<void> ActionHandler::handle_kill_session(const KillSession& action) {
+    const Action pending{action};
+    const auto decision =
+        safety_decision(pending,
+                        SafetyContext{
+                            .tmux_ancestor_count = 0,
+                            .target_session_attached = target_session_attached(action.session),
+                            .current_pane = std::nullopt,
+                        });
+    if (decision.kind == SafetyDecisionKind::kDeny) {
+        return fail(Error{ErrorKind::kInvalidInput, decision.message});
+    }
+    if (decision.kind == SafetyDecisionKind::kConfirm) {
+        auto request = make_confirmation_request(pending, decision.confirmation);
+        pending_actions_.require_confirmation(request);
+        effects_.confirmation_request = std::move(request);
+        return {};
+    }
+    return kill_session_confirmed(action);
+}
+
+Result<void> ActionHandler::handle_confirm_accepted(const ConfirmAccepted& action) {
+    auto pending = pending_actions_.accept(action.popup_id);
+    if (!pending.has_value()) {
+        return {};
+    }
+    return handle_confirmed_action(*pending);
+}
+
+Result<void> ActionHandler::handle_confirm_rejected(const ConfirmRejected& action) {
+    if (pending_actions_.reject(action.popup_id)) {
+        notify_info("Canceled", "action");
+    }
+    return {};
+}
+
+Result<void> ActionHandler::handle_confirmed_action(const Action& action) {
+    return std::visit(
+        [&](const auto& concrete) -> Result<void> {
+            using T = std::decay_t<decltype(concrete)>;
+            if constexpr (std::is_same_v<T, KillSession>) {
+                return kill_session_confirmed(concrete);
+            } else {
+                return {};
+            }
+        },
+        action);
+}
+
+Result<void> ActionHandler::kill_session_confirmed(const KillSession& action) {
+    auto killed =
+        tmux::kill_session(action.session, dependencies_.tmux_runner, dependencies_.run_config);
+    if (!killed.has_value()) {
+        return fail(std::move(killed).error());
+    }
+
+    notify_info("Killed session: " + std::string{action.session.as_str()}, "session");
+    request_refresh();
+    return {};
+}
+
 Result<void> ActionHandler::fail(Error error) {
     notify_error(error, "action-error");
     return std::unexpected(std::move(error));
+}
+
+bool ActionHandler::target_session_attached(const tmux::SessionName& session) const {
+    return std::ranges::any_of(state_->sessions(), [&](const tmux::Session& current) {
+        return current.name == session && current.attached;
+    });
 }
 
 void ActionHandler::notify_info(std::string text, std::string tag) {

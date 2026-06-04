@@ -1,5 +1,6 @@
 #pragma once
 
+#include <lazytmux/action_guards.hpp>
 #include <lazytmux/actions.hpp>
 #include <lazytmux/app_state.hpp>
 #include <lazytmux/error.hpp>
@@ -30,6 +31,7 @@ struct ExitRequest {
 
 struct HandlerEffects {
     std::optional<ExitRequest> exit_request;
+    std::optional<ConfirmationRequest> confirmation_request;
     std::vector<ui::NotificationRequest> notifications;
     bool refresh_requested{};
 };
@@ -54,8 +56,14 @@ private:
     [[nodiscard]] Result<void> handle_switch_session(const SwitchSession& action);
     [[nodiscard]] Result<void> handle_new_session(const NewSession& action);
     [[nodiscard]] Result<void> handle_rename_session(const RenameSession& action);
+    [[nodiscard]] Result<void> handle_kill_session(const KillSession& action);
+    [[nodiscard]] Result<void> handle_confirm_accepted(const ConfirmAccepted& action);
+    [[nodiscard]] Result<void> handle_confirm_rejected(const ConfirmRejected& action);
+    [[nodiscard]] Result<void> handle_confirmed_action(const Action& action);
+    [[nodiscard]] Result<void> kill_session_confirmed(const KillSession& action);
 
     [[nodiscard]] Result<void> fail(Error error);
+    [[nodiscard]] bool target_session_attached(const tmux::SessionName& session) const;
     void notify_info(std::string text, std::string tag);
     void notify_error(const Error& error, std::string tag);
     void request_refresh() noexcept;
@@ -63,6 +71,7 @@ private:
     AppState* state_;
     ActionHandlerDependencies dependencies_;
     HandlerEffects effects_;
+    PendingActionStore pending_actions_;
 };
 
 }  // namespace lazytmux::actions

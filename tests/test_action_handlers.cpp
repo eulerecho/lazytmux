@@ -47,6 +47,16 @@ tmux::SessionName session(std::string name = "dev") {
     return tmux::SessionName::from_validated(std::move(name));
 }
 
+tmux::Session session_row(std::string name, bool attached = false) {
+    return tmux::Session{
+        .id = tmux::SessionId::from_validated("$" + name),
+        .name = session(std::move(name)),
+        .windows = 1,
+        .attached = attached,
+        .last_activity_unix = 100,
+    };
+}
+
 tmux::WindowId window(std::string id = "@1") {
     return tmux::WindowId::from_validated(std::move(id));
 }
@@ -185,6 +195,115 @@ TEST(ActionHandlerTest, DomainErrorPostsNotification) {
     ASSERT_EQ(handler.effects().notifications.size(), 1U);
     EXPECT_EQ(handler.effects().notifications[0].severity, ui::NotificationSeverity::kError);
     EXPECT_EQ(handler.effects().notifications[0].created_ms, 600);
+    EXPECT_NE(handler.effects().notifications[0].text.find("tmux timed out"), std::string::npos);
+}
+
+TEST(ActionHandlerTest, KillSessionOpensConfirmationBeforeCallingTmux) {
+    AppState state;
+    state.replace_sessions({session_row("dev")});
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 700,
+                          }};
+
+    const auto result = handler.handle(Action{KillSession{.session = session("dev")}});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    EXPECT_TRUE(fake.status_calls.empty());
+    ASSERT_TRUE(handler.effects().confirmation_request.has_value());
+    EXPECT_EQ(handler.effects().confirmation_request->id, "confirm.kill_session");
+    EXPECT_EQ(handler.effects().confirmation_request->pending_action,
+              Action{KillSession{.session = session("dev")}});
+}
+
+TEST(ActionHandlerTest, KillAttachedSessionUsesAttachedConfirmation) {
+    AppState state;
+    state.replace_sessions({session_row("dev", true)});
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 800,
+                          }};
+
+    const auto result = handler.handle(Action{KillSession{.session = session("dev")}});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    ASSERT_TRUE(handler.effects().confirmation_request.has_value());
+    EXPECT_EQ(handler.effects().confirmation_request->id, "confirm.kill_attached_session");
+}
+
+TEST(ActionHandlerTest, ConfirmRejectedDropsPendingSessionKill) {
+    AppState state;
+    state.replace_sessions({session_row("dev")});
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 900,
+                          }};
+    ASSERT_TRUE(handler.handle(Action{KillSession{.session = session("dev")}}).has_value());
+    const auto request = *handler.effects().confirmation_request;
+    (void)handler.take_effects();
+
+    const auto rejected = handler.handle(Action{ConfirmRejected{.popup_id = request.id}});
+
+    ASSERT_TRUE(rejected.has_value()) << rejected.error().display();
+    EXPECT_TRUE(fake.status_calls.empty());
+    ASSERT_EQ(handler.effects().notifications.size(), 1U);
+    EXPECT_EQ(handler.effects().notifications[0].text, "Canceled");
+}
+
+TEST(ActionHandlerTest, ConfirmAcceptedRunsPendingSessionKill) {
+    AppState state;
+    state.replace_sessions({session_row("dev")});
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 1000,
+                          }};
+    ASSERT_TRUE(handler.handle(Action{KillSession{.session = session("dev")}}).has_value());
+    const auto request = *handler.effects().confirmation_request;
+    (void)handler.take_effects();
+
+    const auto accepted = handler.handle(Action{ConfirmAccepted{.popup_id = request.id}});
+
+    ASSERT_TRUE(accepted.has_value()) << accepted.error().display();
+    ASSERT_EQ(fake.status_calls.size(), 1U);
+    EXPECT_EQ(fake.status_calls[0].args, (std::vector<std::string>{"kill-session", "-t", "dev"}));
+    EXPECT_TRUE(handler.effects().refresh_requested);
+    ASSERT_EQ(handler.effects().notifications.size(), 1U);
+    EXPECT_NE(handler.effects().notifications[0].text.find("dev"), std::string::npos);
+}
+
+TEST(ActionHandlerTest, ConfirmAcceptedSessionKillErrorPostsNotification) {
+    AppState state;
+    state.replace_sessions({session_row("dev")});
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 1100,
+                          }};
+    ASSERT_TRUE(handler.handle(Action{KillSession{.session = session("dev")}}).has_value());
+    const auto request = *handler.effects().confirmation_request;
+    (void)handler.take_effects();
+    fake.next_status = std::unexpected(Error{ErrorKind::kTimeout, "tmux timed out"});
+
+    const auto accepted = handler.handle(Action{ConfirmAccepted{.popup_id = request.id}});
+
+    ASSERT_FALSE(accepted.has_value());
+    EXPECT_EQ(accepted.error().kind(), ErrorKind::kTimeout);
+    ASSERT_EQ(handler.effects().notifications.size(), 1U);
+    EXPECT_EQ(handler.effects().notifications[0].severity, ui::NotificationSeverity::kError);
     EXPECT_NE(handler.effects().notifications[0].text.find("tmux timed out"), std::string::npos);
 }
 
