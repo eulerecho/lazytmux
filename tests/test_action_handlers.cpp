@@ -307,5 +307,131 @@ TEST(ActionHandlerTest, ConfirmAcceptedSessionKillErrorPostsNotification) {
     EXPECT_NE(handler.effects().notifications[0].text.find("tmux timed out"), std::string::npos);
 }
 
+TEST(ActionHandlerTest, NewWindowCallsTmuxAndRequestsRefresh) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 1200,
+                          }};
+
+    const auto result = handler.handle(Action{NewWindow{
+        .session = session("dev"),
+        .name = "logs",
+        .path = "/repo",
+    }});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    ASSERT_EQ(fake.status_calls.size(), 1U);
+    EXPECT_EQ(fake.status_calls[0].args,
+              (std::vector<std::string>{"new-window", "-t", "dev", "-n", "logs", "-c", "/repo"}));
+    EXPECT_TRUE(handler.effects().refresh_requested);
+    ASSERT_EQ(handler.effects().notifications.size(), 1U);
+    EXPECT_NE(handler.effects().notifications[0].text.find("logs"), std::string::npos);
+}
+
+TEST(ActionHandlerTest, RenameWindowCallsTmuxAndRequestsRefresh) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 1300,
+                          }};
+
+    const auto result =
+        handler.handle(Action{RenameWindow{.window = window("@7"), .name = "server"}});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    ASSERT_EQ(fake.status_calls.size(), 1U);
+    EXPECT_EQ(fake.status_calls[0].args,
+              (std::vector<std::string>{"rename-window", "-t", "@7", "server"}));
+    EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, SwapWindowsCallsTmuxAndRequestsRefresh) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 1400,
+                          }};
+
+    const auto result =
+        handler.handle(Action{SwapWindows{.lhs = window("@7"), .rhs = window("@8")}});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    ASSERT_EQ(fake.status_calls.size(), 1U);
+    EXPECT_EQ(fake.status_calls[0].args,
+              (std::vector<std::string>{"swap-window", "-s", "@7", "-t", "@8"}));
+    EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, MoveWindowCallsTmuxAndRequestsRefresh) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 1500,
+                          }};
+
+    const auto result = handler.handle(Action{MoveWindow{
+        .window = window("@7"),
+        .destination_session = session("ops"),
+    }});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    ASSERT_EQ(fake.status_calls.size(), 1U);
+    EXPECT_EQ(fake.status_calls[0].args,
+              (std::vector<std::string>{"move-window", "-s", "@7", "-t", "ops:"}));
+    EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, KillWindowOpensConfirmationBeforeCallingTmux) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 1600,
+                          }};
+
+    const auto result = handler.handle(Action{KillWindow{.window = window("@7")}});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    EXPECT_TRUE(fake.status_calls.empty());
+    ASSERT_TRUE(handler.effects().confirmation_request.has_value());
+    EXPECT_EQ(handler.effects().confirmation_request->id, "confirm.kill_window");
+}
+
+TEST(ActionHandlerTest, ConfirmAcceptedRunsPendingWindowKill) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 1700,
+                          }};
+    ASSERT_TRUE(handler.handle(Action{KillWindow{.window = window("@7")}}).has_value());
+    const auto request = *handler.effects().confirmation_request;
+    (void)handler.take_effects();
+
+    const auto accepted = handler.handle(Action{ConfirmAccepted{.popup_id = request.id}});
+
+    ASSERT_TRUE(accepted.has_value()) << accepted.error().display();
+    ASSERT_EQ(fake.status_calls.size(), 1U);
+    EXPECT_EQ(fake.status_calls[0].args, (std::vector<std::string>{"kill-window", "-t", "@7"}));
+    EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
 }  // namespace
 }  // namespace lazytmux::actions

@@ -53,6 +53,16 @@ Result<void> ActionHandler::handle(const Action& action) {
                 return handle_rename_session(concrete);
             } else if constexpr (std::is_same_v<T, KillSession>) {
                 return handle_kill_session(concrete);
+            } else if constexpr (std::is_same_v<T, NewWindow>) {
+                return handle_new_window(concrete);
+            } else if constexpr (std::is_same_v<T, RenameWindow>) {
+                return handle_rename_window(concrete);
+            } else if constexpr (std::is_same_v<T, KillWindow>) {
+                return handle_kill_window(concrete);
+            } else if constexpr (std::is_same_v<T, SwapWindows>) {
+                return handle_swap_windows(concrete);
+            } else if constexpr (std::is_same_v<T, MoveWindow>) {
+                return handle_move_window(concrete);
             } else if constexpr (std::is_same_v<T, ConfirmAccepted>) {
                 return handle_confirm_accepted(concrete);
             } else if constexpr (std::is_same_v<T, ConfirmRejected>) {
@@ -148,6 +158,74 @@ Result<void> ActionHandler::handle_kill_session(const KillSession& action) {
     return kill_session_confirmed(action);
 }
 
+Result<void> ActionHandler::handle_new_window(const NewWindow& action) {
+    auto created = tmux::new_window(action.session,
+                                    action.name,
+                                    action.path,
+                                    dependencies_.tmux_runner,
+                                    dependencies_.run_config);
+    if (!created.has_value()) {
+        return fail(std::move(created).error());
+    }
+
+    notify_info("Created window: " + action.name, "window");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::handle_rename_window(const RenameWindow& action) {
+    auto renamed = tmux::rename_window(
+        action.window, action.name, dependencies_.tmux_runner, dependencies_.run_config);
+    if (!renamed.has_value()) {
+        return fail(std::move(renamed).error());
+    }
+
+    notify_info("Renamed window: " + action.name, "window");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::handle_kill_window(const KillWindow& action) {
+    const Action pending{action};
+    const auto decision = safety_decision(pending, SafetyContext{});
+    if (decision.kind == SafetyDecisionKind::kDeny) {
+        return fail(Error{ErrorKind::kInvalidInput, decision.message});
+    }
+    if (decision.kind == SafetyDecisionKind::kConfirm) {
+        auto request = make_confirmation_request(pending, decision.confirmation);
+        pending_actions_.require_confirmation(request);
+        effects_.confirmation_request = std::move(request);
+        return {};
+    }
+    return kill_window_confirmed(action);
+}
+
+Result<void> ActionHandler::handle_swap_windows(const SwapWindows& action) {
+    auto swapped = tmux::swap_windows(
+        action.lhs, action.rhs, dependencies_.tmux_runner, dependencies_.run_config);
+    if (!swapped.has_value()) {
+        return fail(std::move(swapped).error());
+    }
+
+    notify_info("Swapped windows", "window");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::handle_move_window(const MoveWindow& action) {
+    auto moved = tmux::move_window(action.window,
+                                   action.destination_session,
+                                   dependencies_.tmux_runner,
+                                   dependencies_.run_config);
+    if (!moved.has_value()) {
+        return fail(std::move(moved).error());
+    }
+
+    notify_info("Moved window", "window");
+    request_refresh();
+    return {};
+}
+
 Result<void> ActionHandler::handle_confirm_accepted(const ConfirmAccepted& action) {
     auto pending = pending_actions_.accept(action.popup_id);
     if (!pending.has_value()) {
@@ -169,6 +247,8 @@ Result<void> ActionHandler::handle_confirmed_action(const Action& action) {
             using T = std::decay_t<decltype(concrete)>;
             if constexpr (std::is_same_v<T, KillSession>) {
                 return kill_session_confirmed(concrete);
+            } else if constexpr (std::is_same_v<T, KillWindow>) {
+                return kill_window_confirmed(concrete);
             } else {
                 return {};
             }
@@ -184,6 +264,18 @@ Result<void> ActionHandler::kill_session_confirmed(const KillSession& action) {
     }
 
     notify_info("Killed session: " + std::string{action.session.as_str()}, "session");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::kill_window_confirmed(const KillWindow& action) {
+    auto killed =
+        tmux::kill_window(action.window, dependencies_.tmux_runner, dependencies_.run_config);
+    if (!killed.has_value()) {
+        return fail(std::move(killed).error());
+    }
+
+    notify_info("Killed window: " + std::string{action.window.as_str()}, "window");
     request_refresh();
     return {};
 }

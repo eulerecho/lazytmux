@@ -57,10 +57,16 @@ private:
     [[nodiscard]] Result<void> handle_new_session(const NewSession& action);
     [[nodiscard]] Result<void> handle_rename_session(const RenameSession& action);
     [[nodiscard]] Result<void> handle_kill_session(const KillSession& action);
+    [[nodiscard]] Result<void> handle_new_window(const NewWindow& action);
+    [[nodiscard]] Result<void> handle_rename_window(const RenameWindow& action);
+    [[nodiscard]] Result<void> handle_kill_window(const KillWindow& action);
+    [[nodiscard]] Result<void> handle_swap_windows(const SwapWindows& action);
+    [[nodiscard]] Result<void> handle_move_window(const MoveWindow& action);
     [[nodiscard]] Result<void> handle_confirm_accepted(const ConfirmAccepted& action);
     [[nodiscard]] Result<void> handle_confirm_rejected(const ConfirmRejected& action);
     [[nodiscard]] Result<void> handle_confirmed_action(const Action& action);
     [[nodiscard]] Result<void> kill_session_confirmed(const KillSession& action);
+    [[nodiscard]] Result<void> kill_window_confirmed(const KillWindow& action);
 
     [[nodiscard]] Result<void> fail(Error error);
     [[nodiscard]] bool target_session_attached(const tmux::SessionName& session) const;
