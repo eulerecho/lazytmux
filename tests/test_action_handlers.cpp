@@ -61,6 +61,21 @@ tmux::WindowId window(std::string id = "@1") {
     return tmux::WindowId::from_validated(std::move(id));
 }
 
+tmux::PaneId pane(std::string id = "%1") {
+    return tmux::PaneId::from_validated(std::move(id));
+}
+
+tmux::Pane pane_row(std::string id, std::string window_id = "@1") {
+    return tmux::Pane{
+        .window_id = window(std::move(window_id)),
+        .index = 0,
+        .id = pane(std::move(id)),
+        .command = "nvim",
+        .current_path = "/repo",
+        .active = false,
+    };
+}
+
 TEST(ActionHandlerTest, AttachSessionVerifiesExistenceAndSetsExitRequest) {
     AppState state;
     FakeRunner fake;
@@ -430,6 +445,149 @@ TEST(ActionHandlerTest, ConfirmAcceptedRunsPendingWindowKill) {
     ASSERT_TRUE(accepted.has_value()) << accepted.error().display();
     ASSERT_EQ(fake.status_calls.size(), 1U);
     EXPECT_EQ(fake.status_calls[0].args, (std::vector<std::string>{"kill-window", "-t", "@7"}));
+    EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, SplitPaneCallsTmuxAndRequestsRefresh) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 1800,
+                          }};
+
+    const auto result = handler.handle(Action{SplitPane{
+        .pane = pane("%7"),
+        .path = "/repo",
+        .direction = tmux::SplitDirection::kVertical,
+    }});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    ASSERT_EQ(fake.status_calls.size(), 1U);
+    EXPECT_EQ(fake.status_calls[0].args,
+              (std::vector<std::string>{"split-window", "-v", "-t", "%7", "-c", "/repo"}));
+    EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, PaneMutationsCallTmuxAndRequestRefresh) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 1900,
+                          }};
+
+    ASSERT_TRUE(handler
+                    .handle(Action{RotatePanes{
+                        .window = window("@7"),
+                        .direction = tmux::RotateDirection::kUp,
+                    }})
+                    .has_value());
+    EXPECT_EQ(fake.status_calls.back().args,
+              (std::vector<std::string>{"rotate-window", "-U", "-t", "@7"}));
+
+    ASSERT_TRUE(handler.handle(Action{BreakPane{.pane = pane("%7")}}).has_value());
+    EXPECT_EQ(fake.status_calls.back().args, (std::vector<std::string>{"break-pane", "-t", "%7"}));
+
+    ASSERT_TRUE(handler
+                    .handle(Action{JoinPane{
+                        .pane = pane("%7"),
+                        .destination = window("@8"),
+                    }})
+                    .has_value());
+    EXPECT_EQ(fake.status_calls.back().args,
+              (std::vector<std::string>{"join-pane", "-s", "%7", "-t", "@8"}));
+
+    ASSERT_TRUE(handler.handle(Action{TogglePaneZoom{.pane = pane("%7")}}).has_value());
+    EXPECT_EQ(fake.status_calls.back().args,
+              (std::vector<std::string>{"resize-pane", "-Z", "-t", "%7"}));
+    EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, SendKeysCallsTmuxWithoutRefresh) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 2000,
+                          }};
+
+    const auto result = handler.handle(Action{SendKeys{
+        .pane = pane("%7"),
+        .keys = "make test",
+        .enter = tmux::SendEnter::kYes,
+    }});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    ASSERT_EQ(fake.status_calls.size(), 1U);
+    EXPECT_EQ(fake.status_calls[0].args,
+              (std::vector<std::string>{"send-keys", "-t", "%7", "--", "make test", "Enter"}));
+    EXPECT_FALSE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, KillPaneOpensConfirmationBeforeCallingTmux) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 2100,
+                          }};
+
+    const auto result = handler.handle(Action{KillPane{.pane = pane("%7")}});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    EXPECT_TRUE(fake.status_calls.empty());
+    ASSERT_TRUE(handler.effects().confirmation_request.has_value());
+    EXPECT_EQ(handler.effects().confirmation_request->id, "confirm.kill_pane");
+}
+
+TEST(ActionHandlerTest, KillSelectedPaneIsDeniedAsSelfPaneGuard) {
+    AppState state;
+    state.replace_panes({pane_row("%7")});
+    ASSERT_TRUE(state.select_pane(pane("%7")));
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 2200,
+                          }};
+
+    const auto result = handler.handle(Action{KillPane{.pane = pane("%7")}});
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().kind(), ErrorKind::kInvalidInput);
+    EXPECT_TRUE(fake.status_calls.empty());
+    ASSERT_EQ(handler.effects().notifications.size(), 1U);
+    EXPECT_NE(handler.effects().notifications[0].text.find("Refusing"), std::string::npos);
+}
+
+TEST(ActionHandlerTest, ConfirmAcceptedRunsPendingPaneKill) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 2300,
+                          }};
+    ASSERT_TRUE(handler.handle(Action{KillPane{.pane = pane("%7")}}).has_value());
+    const auto request = *handler.effects().confirmation_request;
+    (void)handler.take_effects();
+
+    const auto accepted = handler.handle(Action{ConfirmAccepted{.popup_id = request.id}});
+
+    ASSERT_TRUE(accepted.has_value()) << accepted.error().display();
+    ASSERT_EQ(fake.status_calls.size(), 1U);
+    EXPECT_EQ(fake.status_calls[0].args, (std::vector<std::string>{"kill-pane", "-t", "%7"}));
     EXPECT_TRUE(handler.effects().refresh_requested);
 }
 

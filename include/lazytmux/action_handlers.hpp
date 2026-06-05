@@ -62,11 +62,19 @@ private:
     [[nodiscard]] Result<void> handle_kill_window(const KillWindow& action);
     [[nodiscard]] Result<void> handle_swap_windows(const SwapWindows& action);
     [[nodiscard]] Result<void> handle_move_window(const MoveWindow& action);
+    [[nodiscard]] Result<void> handle_split_pane(const SplitPane& action);
+    [[nodiscard]] Result<void> handle_kill_pane(const KillPane& action);
+    [[nodiscard]] Result<void> handle_rotate_panes(const RotatePanes& action);
+    [[nodiscard]] Result<void> handle_break_pane(const BreakPane& action);
+    [[nodiscard]] Result<void> handle_join_pane(const JoinPane& action);
+    [[nodiscard]] Result<void> handle_toggle_pane_zoom(const TogglePaneZoom& action);
+    [[nodiscard]] Result<void> handle_send_keys(const SendKeys& action);
     [[nodiscard]] Result<void> handle_confirm_accepted(const ConfirmAccepted& action);
     [[nodiscard]] Result<void> handle_confirm_rejected(const ConfirmRejected& action);
     [[nodiscard]] Result<void> handle_confirmed_action(const Action& action);
     [[nodiscard]] Result<void> kill_session_confirmed(const KillSession& action);
     [[nodiscard]] Result<void> kill_window_confirmed(const KillWindow& action);
+    [[nodiscard]] Result<void> kill_pane_confirmed(const KillPane& action);
 
     [[nodiscard]] Result<void> fail(Error error);
     [[nodiscard]] bool target_session_attached(const tmux::SessionName& session) const;

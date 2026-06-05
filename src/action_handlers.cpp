@@ -63,6 +63,20 @@ Result<void> ActionHandler::handle(const Action& action) {
                 return handle_swap_windows(concrete);
             } else if constexpr (std::is_same_v<T, MoveWindow>) {
                 return handle_move_window(concrete);
+            } else if constexpr (std::is_same_v<T, SplitPane>) {
+                return handle_split_pane(concrete);
+            } else if constexpr (std::is_same_v<T, KillPane>) {
+                return handle_kill_pane(concrete);
+            } else if constexpr (std::is_same_v<T, RotatePanes>) {
+                return handle_rotate_panes(concrete);
+            } else if constexpr (std::is_same_v<T, BreakPane>) {
+                return handle_break_pane(concrete);
+            } else if constexpr (std::is_same_v<T, JoinPane>) {
+                return handle_join_pane(concrete);
+            } else if constexpr (std::is_same_v<T, TogglePaneZoom>) {
+                return handle_toggle_pane_zoom(concrete);
+            } else if constexpr (std::is_same_v<T, SendKeys>) {
+                return handle_send_keys(concrete);
             } else if constexpr (std::is_same_v<T, ConfirmAccepted>) {
                 return handle_confirm_accepted(concrete);
             } else if constexpr (std::is_same_v<T, ConfirmRejected>) {
@@ -226,6 +240,103 @@ Result<void> ActionHandler::handle_move_window(const MoveWindow& action) {
     return {};
 }
 
+Result<void> ActionHandler::handle_split_pane(const SplitPane& action) {
+    auto split = tmux::split_pane(action.pane,
+                                  action.path,
+                                  action.direction,
+                                  dependencies_.tmux_runner,
+                                  dependencies_.run_config);
+    if (!split.has_value()) {
+        return fail(std::move(split).error());
+    }
+
+    notify_info("Split pane: " + std::string{action.pane.as_str()}, "pane");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::handle_kill_pane(const KillPane& action) {
+    const Action pending{action};
+    const auto decision = safety_decision(pending,
+                                          SafetyContext{
+                                              .tmux_ancestor_count = 0,
+                                              .target_session_attached = false,
+                                              .current_pane = state_->selected_pane(),
+                                          });
+    if (decision.kind == SafetyDecisionKind::kDeny) {
+        return fail(Error{ErrorKind::kInvalidInput, decision.message});
+    }
+    if (decision.kind == SafetyDecisionKind::kConfirm) {
+        auto request = make_confirmation_request(pending, decision.confirmation);
+        pending_actions_.require_confirmation(request);
+        effects_.confirmation_request = std::move(request);
+        return {};
+    }
+    return kill_pane_confirmed(action);
+}
+
+Result<void> ActionHandler::handle_rotate_panes(const RotatePanes& action) {
+    auto rotated = tmux::rotate_panes(
+        action.window, action.direction, dependencies_.tmux_runner, dependencies_.run_config);
+    if (!rotated.has_value()) {
+        return fail(std::move(rotated).error());
+    }
+
+    notify_info("Rotated panes", "pane");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::handle_break_pane(const BreakPane& action) {
+    auto broken =
+        tmux::break_pane(action.pane, dependencies_.tmux_runner, dependencies_.run_config);
+    if (!broken.has_value()) {
+        return fail(std::move(broken).error());
+    }
+
+    notify_info("Broke pane: " + std::string{action.pane.as_str()}, "pane");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::handle_join_pane(const JoinPane& action) {
+    auto joined = tmux::join_pane(
+        action.pane, action.destination, dependencies_.tmux_runner, dependencies_.run_config);
+    if (!joined.has_value()) {
+        return fail(std::move(joined).error());
+    }
+
+    notify_info("Joined pane: " + std::string{action.pane.as_str()}, "pane");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::handle_toggle_pane_zoom(const TogglePaneZoom& action) {
+    auto toggled =
+        tmux::toggle_zoom(action.pane, dependencies_.tmux_runner, dependencies_.run_config);
+    if (!toggled.has_value()) {
+        return fail(std::move(toggled).error());
+    }
+
+    notify_info("Toggled pane zoom", "pane");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::handle_send_keys(const SendKeys& action) {
+    auto sent = tmux::send_keys(action.pane,
+                                action.keys,
+                                action.enter,
+                                dependencies_.tmux_runner,
+                                dependencies_.run_config);
+    if (!sent.has_value()) {
+        return fail(std::move(sent).error());
+    }
+
+    notify_info("Sent keys", "pane");
+    return {};
+}
+
 Result<void> ActionHandler::handle_confirm_accepted(const ConfirmAccepted& action) {
     auto pending = pending_actions_.accept(action.popup_id);
     if (!pending.has_value()) {
@@ -249,6 +360,8 @@ Result<void> ActionHandler::handle_confirmed_action(const Action& action) {
                 return kill_session_confirmed(concrete);
             } else if constexpr (std::is_same_v<T, KillWindow>) {
                 return kill_window_confirmed(concrete);
+            } else if constexpr (std::is_same_v<T, KillPane>) {
+                return kill_pane_confirmed(concrete);
             } else {
                 return {};
             }
@@ -276,6 +389,17 @@ Result<void> ActionHandler::kill_window_confirmed(const KillWindow& action) {
     }
 
     notify_info("Killed window: " + std::string{action.window.as_str()}, "window");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::kill_pane_confirmed(const KillPane& action) {
+    auto killed = tmux::kill_pane(action.pane, dependencies_.tmux_runner, dependencies_.run_config);
+    if (!killed.has_value()) {
+        return fail(std::move(killed).error());
+    }
+
+    notify_info("Killed pane: " + std::string{action.pane.as_str()}, "pane");
     request_refresh();
     return {};
 }
