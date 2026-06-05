@@ -8,6 +8,7 @@
 #include <lazytmux/ui/notifications.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -32,6 +33,7 @@ struct ExitRequest {
 struct HandlerEffects {
     std::optional<ExitRequest> exit_request;
     std::optional<ConfirmationRequest> confirmation_request;
+    std::optional<std::string> popup_request;
     std::vector<ui::NotificationRequest> notifications;
     bool refresh_requested{};
 };
@@ -44,7 +46,15 @@ struct ActionHandlerDependencies {
 
 class ActionHandler {
 public:
+    using TemplateMaterializer = std::function<Result<void>(const MaterializeTemplate&)>;
+    using SnapshotRestorer = std::function<Result<void>(const RestoreSnapshot&)>;
+    using SnapshotDeleter = std::function<Result<void>(const DeleteSnapshot&)>;
+
     explicit ActionHandler(AppState& state, ActionHandlerDependencies dependencies = {});
+
+    void set_template_materializer(TemplateMaterializer materializer);
+    void set_snapshot_restorer(SnapshotRestorer restorer);
+    void set_snapshot_deleter(SnapshotDeleter deleter);
 
     [[nodiscard]] Result<void> handle(const Action& action);
 
@@ -69,12 +79,19 @@ private:
     [[nodiscard]] Result<void> handle_join_pane(const JoinPane& action);
     [[nodiscard]] Result<void> handle_toggle_pane_zoom(const TogglePaneZoom& action);
     [[nodiscard]] Result<void> handle_send_keys(const SendKeys& action);
+    [[nodiscard]] Result<void> handle_open_template_picker(const OpenTemplatePicker& action);
+    [[nodiscard]] Result<void> handle_materialize_template(const MaterializeTemplate& action);
+    [[nodiscard]] Result<void> handle_refresh_snapshots(const RefreshSnapshots& action);
+    [[nodiscard]] Result<void> handle_restore_snapshot(const RestoreSnapshot& action);
+    [[nodiscard]] Result<void> handle_delete_snapshot(const DeleteSnapshot& action);
     [[nodiscard]] Result<void> handle_confirm_accepted(const ConfirmAccepted& action);
     [[nodiscard]] Result<void> handle_confirm_rejected(const ConfirmRejected& action);
     [[nodiscard]] Result<void> handle_confirmed_action(const Action& action);
     [[nodiscard]] Result<void> kill_session_confirmed(const KillSession& action);
     [[nodiscard]] Result<void> kill_window_confirmed(const KillWindow& action);
     [[nodiscard]] Result<void> kill_pane_confirmed(const KillPane& action);
+    [[nodiscard]] Result<void> restore_snapshot_confirmed(const RestoreSnapshot& action);
+    [[nodiscard]] Result<void> delete_snapshot_confirmed(const DeleteSnapshot& action);
 
     [[nodiscard]] Result<void> fail(Error error);
     [[nodiscard]] bool target_session_attached(const tmux::SessionName& session) const;
@@ -86,6 +103,9 @@ private:
     ActionHandlerDependencies dependencies_;
     HandlerEffects effects_;
     PendingActionStore pending_actions_;
+    TemplateMaterializer template_materializer_;
+    SnapshotRestorer snapshot_restorer_;
+    SnapshotDeleter snapshot_deleter_;
 };
 
 }  // namespace lazytmux::actions

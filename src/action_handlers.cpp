@@ -34,10 +34,32 @@ std::vector<std::string> switch_argv(const tmux::SwitchTarget& target,
     return tmux::argv_for(args, config);
 }
 
+Result<void> not_configured(std::string operation) {
+    return std::unexpected(
+        Error{ErrorKind::kInternal, std::move(operation) + " service is not configured"});
+}
+
 }  // namespace
 
 ActionHandler::ActionHandler(AppState& state, ActionHandlerDependencies dependencies)
-    : state_(&state), dependencies_(std::move(dependencies)) {}
+    : state_(&state),
+      dependencies_(std::move(dependencies)),
+      template_materializer_(
+          [](const MaterializeTemplate&) { return not_configured("template materializer"); }),
+      snapshot_restorer_([](const RestoreSnapshot&) { return not_configured("snapshot restore"); }),
+      snapshot_deleter_([](const DeleteSnapshot&) { return not_configured("snapshot delete"); }) {}
+
+void ActionHandler::set_template_materializer(TemplateMaterializer materializer) {
+    template_materializer_ = std::move(materializer);
+}
+
+void ActionHandler::set_snapshot_restorer(SnapshotRestorer restorer) {
+    snapshot_restorer_ = std::move(restorer);
+}
+
+void ActionHandler::set_snapshot_deleter(SnapshotDeleter deleter) {
+    snapshot_deleter_ = std::move(deleter);
+}
 
 Result<void> ActionHandler::handle(const Action& action) {
     return std::visit(
@@ -77,6 +99,16 @@ Result<void> ActionHandler::handle(const Action& action) {
                 return handle_toggle_pane_zoom(concrete);
             } else if constexpr (std::is_same_v<T, SendKeys>) {
                 return handle_send_keys(concrete);
+            } else if constexpr (std::is_same_v<T, OpenTemplatePicker>) {
+                return handle_open_template_picker(concrete);
+            } else if constexpr (std::is_same_v<T, MaterializeTemplate>) {
+                return handle_materialize_template(concrete);
+            } else if constexpr (std::is_same_v<T, RefreshSnapshots>) {
+                return handle_refresh_snapshots(concrete);
+            } else if constexpr (std::is_same_v<T, RestoreSnapshot>) {
+                return handle_restore_snapshot(concrete);
+            } else if constexpr (std::is_same_v<T, DeleteSnapshot>) {
+                return handle_delete_snapshot(concrete);
             } else if constexpr (std::is_same_v<T, ConfirmAccepted>) {
                 return handle_confirm_accepted(concrete);
             } else if constexpr (std::is_same_v<T, ConfirmRejected>) {
@@ -337,6 +369,57 @@ Result<void> ActionHandler::handle_send_keys(const SendKeys& action) {
     return {};
 }
 
+Result<void> ActionHandler::handle_open_template_picker(const OpenTemplatePicker&) {
+    effects_.popup_request = "template-picker";
+    return {};
+}
+
+Result<void> ActionHandler::handle_materialize_template(const MaterializeTemplate& action) {
+    auto materialized = template_materializer_(action);
+    if (!materialized.has_value()) {
+        return fail(std::move(materialized).error());
+    }
+
+    notify_info("Materialized template: " + std::string{action.template_name.as_str()}, "template");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::handle_refresh_snapshots(const RefreshSnapshots&) {
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::handle_restore_snapshot(const RestoreSnapshot& action) {
+    const Action pending{action};
+    const auto decision = safety_decision(pending, SafetyContext{});
+    if (decision.kind == SafetyDecisionKind::kDeny) {
+        return fail(Error{ErrorKind::kInvalidInput, decision.message});
+    }
+    if (decision.kind == SafetyDecisionKind::kConfirm) {
+        auto request = make_confirmation_request(pending, decision.confirmation);
+        pending_actions_.require_confirmation(request);
+        effects_.confirmation_request = std::move(request);
+        return {};
+    }
+    return restore_snapshot_confirmed(action);
+}
+
+Result<void> ActionHandler::handle_delete_snapshot(const DeleteSnapshot& action) {
+    const Action pending{action};
+    const auto decision = safety_decision(pending, SafetyContext{});
+    if (decision.kind == SafetyDecisionKind::kDeny) {
+        return fail(Error{ErrorKind::kInvalidInput, decision.message});
+    }
+    if (decision.kind == SafetyDecisionKind::kConfirm) {
+        auto request = make_confirmation_request(pending, decision.confirmation);
+        pending_actions_.require_confirmation(request);
+        effects_.confirmation_request = std::move(request);
+        return {};
+    }
+    return delete_snapshot_confirmed(action);
+}
+
 Result<void> ActionHandler::handle_confirm_accepted(const ConfirmAccepted& action) {
     auto pending = pending_actions_.accept(action.popup_id);
     if (!pending.has_value()) {
@@ -362,6 +445,10 @@ Result<void> ActionHandler::handle_confirmed_action(const Action& action) {
                 return kill_window_confirmed(concrete);
             } else if constexpr (std::is_same_v<T, KillPane>) {
                 return kill_pane_confirmed(concrete);
+            } else if constexpr (std::is_same_v<T, RestoreSnapshot>) {
+                return restore_snapshot_confirmed(concrete);
+            } else if constexpr (std::is_same_v<T, DeleteSnapshot>) {
+                return delete_snapshot_confirmed(concrete);
             } else {
                 return {};
             }
@@ -400,6 +487,28 @@ Result<void> ActionHandler::kill_pane_confirmed(const KillPane& action) {
     }
 
     notify_info("Killed pane: " + std::string{action.pane.as_str()}, "pane");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::restore_snapshot_confirmed(const RestoreSnapshot& action) {
+    auto restored = snapshot_restorer_(action);
+    if (!restored.has_value()) {
+        return fail(std::move(restored).error());
+    }
+
+    notify_info("Restored snapshot", "snapshot");
+    request_refresh();
+    return {};
+}
+
+Result<void> ActionHandler::delete_snapshot_confirmed(const DeleteSnapshot& action) {
+    auto deleted = snapshot_deleter_(action);
+    if (!deleted.has_value()) {
+        return fail(std::move(deleted).error());
+    }
+
+    notify_info("Deleted snapshot", "snapshot");
     request_refresh();
     return {};
 }

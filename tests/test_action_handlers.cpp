@@ -1,6 +1,7 @@
 #include <lazytmux/action_handlers.hpp>
 
 #include <expected>
+#include <filesystem>
 #include <gtest/gtest.h>
 #include <span>
 #include <string>
@@ -74,6 +75,10 @@ tmux::Pane pane_row(std::string id, std::string window_id = "@1") {
         .current_path = "/repo",
         .active = false,
     };
+}
+
+tmux::TemplateName template_name(std::string name = "rails") {
+    return tmux::TemplateName::from_validated(std::move(name));
 }
 
 TEST(ActionHandlerTest, AttachSessionVerifiesExistenceAndSetsExitRequest) {
@@ -589,6 +594,148 @@ TEST(ActionHandlerTest, ConfirmAcceptedRunsPendingPaneKill) {
     ASSERT_EQ(fake.status_calls.size(), 1U);
     EXPECT_EQ(fake.status_calls[0].args, (std::vector<std::string>{"kill-pane", "-t", "%7"}));
     EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, OpenTemplatePickerRequestsPopup) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 2400,
+                          }};
+
+    const auto result = handler.handle(Action{OpenTemplatePicker{}});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    ASSERT_TRUE(handler.effects().popup_request.has_value());
+    EXPECT_EQ(*handler.effects().popup_request, "template-picker");
+}
+
+TEST(ActionHandlerTest, MaterializeTemplateUsesInjectedServiceAndRequestsRefresh) {
+    AppState state;
+    FakeRunner fake;
+    std::vector<MaterializeTemplate> calls;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 2500,
+                          }};
+    handler.set_template_materializer([&](const MaterializeTemplate& action) -> Result<void> {
+        calls.push_back(action);
+        return {};
+    });
+
+    const auto result = handler.handle(Action{MaterializeTemplate{
+        .session = session("work"),
+        .template_name = template_name("rails"),
+        .path = "/repo",
+    }});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    ASSERT_EQ(calls.size(), 1U);
+    EXPECT_EQ(calls[0].session.as_str(), "work");
+    EXPECT_EQ(calls[0].template_name.as_str(), "rails");
+    EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, RefreshSnapshotsRequestsRefresh) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 2600,
+                          }};
+
+    const auto result = handler.handle(Action{RefreshSnapshots{}});
+
+    ASSERT_TRUE(result.has_value()) << result.error().display();
+    EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, RestoreSnapshotConfirmsThenUsesInjectedService) {
+    AppState state;
+    FakeRunner fake;
+    std::vector<std::filesystem::path> calls;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 2700,
+                          }};
+    handler.set_snapshot_restorer([&](const RestoreSnapshot& action) -> Result<void> {
+        calls.push_back(action.path);
+        return {};
+    });
+
+    ASSERT_TRUE(handler.handle(Action{RestoreSnapshot{.path = "/tmp/snapshot.txt"}}).has_value());
+    const auto request = *handler.effects().confirmation_request;
+    EXPECT_EQ(request.id, "confirm.restore_snapshot");
+    (void)handler.take_effects();
+
+    const auto accepted = handler.handle(Action{ConfirmAccepted{.popup_id = request.id}});
+
+    ASSERT_TRUE(accepted.has_value()) << accepted.error().display();
+    ASSERT_EQ(calls.size(), 1U);
+    EXPECT_EQ(calls[0], std::filesystem::path{"/tmp/snapshot.txt"});
+    EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, DeleteSnapshotConfirmsThenUsesInjectedService) {
+    AppState state;
+    FakeRunner fake;
+    std::vector<std::filesystem::path> calls;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 2800,
+                          }};
+    handler.set_snapshot_deleter([&](const DeleteSnapshot& action) -> Result<void> {
+        calls.push_back(action.path);
+        return {};
+    });
+
+    ASSERT_TRUE(handler.handle(Action{DeleteSnapshot{.path = "/tmp/snapshot.txt"}}).has_value());
+    const auto request = *handler.effects().confirmation_request;
+    EXPECT_EQ(request.id, "confirm.delete_snapshot");
+    (void)handler.take_effects();
+
+    const auto accepted = handler.handle(Action{ConfirmAccepted{.popup_id = request.id}});
+
+    ASSERT_TRUE(accepted.has_value()) << accepted.error().display();
+    ASSERT_EQ(calls.size(), 1U);
+    EXPECT_EQ(calls[0], std::filesystem::path{"/tmp/snapshot.txt"});
+    EXPECT_TRUE(handler.effects().refresh_requested);
+}
+
+TEST(ActionHandlerTest, SnapshotServiceErrorPostsNotification) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .now_ms = 2900,
+                          }};
+    handler.set_snapshot_deleter([](const DeleteSnapshot&) -> Result<void> {
+        return std::unexpected(Error{ErrorKind::kIo, "delete failed"});
+    });
+    ASSERT_TRUE(handler.handle(Action{DeleteSnapshot{.path = "/tmp/snapshot.txt"}}).has_value());
+    const auto request = *handler.effects().confirmation_request;
+    (void)handler.take_effects();
+
+    const auto accepted = handler.handle(Action{ConfirmAccepted{.popup_id = request.id}});
+
+    ASSERT_FALSE(accepted.has_value());
+    EXPECT_EQ(accepted.error().kind(), ErrorKind::kIo);
+    ASSERT_EQ(handler.effects().notifications.size(), 1U);
+    EXPECT_EQ(handler.effects().notifications[0].severity, ui::NotificationSeverity::kError);
+    EXPECT_NE(handler.effects().notifications[0].text.find("delete failed"), std::string::npos);
 }
 
 }  // namespace
