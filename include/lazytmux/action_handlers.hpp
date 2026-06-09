@@ -55,6 +55,7 @@ public:
     void set_template_materializer(TemplateMaterializer materializer);
     void set_snapshot_restorer(SnapshotRestorer restorer);
     void set_snapshot_deleter(SnapshotDeleter deleter);
+    void set_now_ms(std::int64_t now_ms) noexcept;
 
     [[nodiscard]] Result<void> handle(const Action& action);
 

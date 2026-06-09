@@ -43,6 +43,7 @@ target_sources(lazytmux_core
         src/action_handlers.cpp
         src/actions.cpp
         src/ansi.cpp
+        src/app.cpp
         src/app_state.cpp
         src/cli.cpp
         src/cli_commands.cpp
@@ -126,6 +127,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_action_handlers.cpp
         tests/test_actions.cpp
         tests/test_ansi.cpp
+        tests/test_app_assembly.cpp
         tests/test_cmdmode.cpp
         tests/test_app_state.cpp
         tests/test_cli.cpp

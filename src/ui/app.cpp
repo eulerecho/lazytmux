@@ -172,6 +172,10 @@ FocusOrder& App::focus() noexcept {
     return focus_;
 }
 
+const FocusOrder& App::focus() const noexcept {
+    return focus_;
+}
+
 bool App::quit_requested() const noexcept {
     return quit_requested_;
 }

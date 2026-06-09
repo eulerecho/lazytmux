@@ -1,0 +1,185 @@
+#include <lazytmux/app.hpp>
+
+#include <ftxui/screen/screen.hpp>
+#include <gtest/gtest.h>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace lazytmux {
+namespace {
+
+struct RecordedCall {
+    std::vector<std::string> args;
+};
+
+struct FakeRunner {
+    std::vector<RecordedCall> output_calls;
+    std::vector<RecordedCall> status_calls;
+
+    [[nodiscard]] tmux::CommandRunner command_runner() {
+        return tmux::CommandRunner{
+            .run = [this](std::span<const std::string> args,
+                          const tmux::RunConfig&) -> Result<std::string> {
+                output_calls.push_back(RecordedCall{
+                    .args = std::vector<std::string>{args.begin(), args.end()},
+                });
+                if (!args.empty() && args[0] == "display-message") {
+                    return "12899|||1|||1776464199\n";
+                }
+                if (!args.empty() && args[0] == "list-clients") {
+                    return "46640|||dev|||/dev/pts/2|||xterm-256color\n";
+                }
+                if (!args.empty() && args[0] == "list-sessions") {
+                    return "$1|||dev|||1|||0|||100\n";
+                }
+                if (!args.empty() && args[0] == "list-windows") {
+                    return "dev|||0|||@1|||editor|||1|||1\n";
+                }
+                if (!args.empty() && args[0] == "list-panes") {
+                    return "@1|||0|||%1|||nvim|||/repo|||1\n";
+                }
+                if (!args.empty() && args[0] == "capture-pane") {
+                    return "ready\n";
+                }
+                return "";
+            },
+            .run_status = [this](std::span<const std::string> args,
+                                 const tmux::RunConfig&) -> Result<bool> {
+                status_calls.push_back(RecordedCall{
+                    .args = std::vector<std::string>{args.begin(), args.end()},
+                });
+                return true;
+            },
+        };
+    }
+};
+
+snapshots::Snapshot snapshot(std::filesystem::path path) {
+    return snapshots::Snapshot{
+        .path = std::move(path),
+        .timestamp =
+            snapshots::Timestamp{
+                .year = 2026,
+                .month = 5,
+                .day = 3,
+                .hour = 15,
+                .minute = 0,
+                .second = 0,
+            },
+        .session_count = 1,
+        .window_count = 1,
+        .session_names = {"dev"},
+        .windows = {{"dev", "editor"}},
+    };
+}
+
+std::string render_to_string(const App& app, int width = 100, int height = 30) {
+    auto screen =
+        ftxui::Screen::Create(ftxui::Dimension::Fixed(width), ftxui::Dimension::Fixed(height));
+    ftxui::Render(screen, app.render(width, height));
+    return screen.ToString();
+}
+
+App make_app(FakeRunner& fake) {
+    return App{AppDependencies{
+        .tmux_runner = fake.command_runner(),
+        .run_config = {},
+        .snapshot_lister = [] -> Result<std::vector<snapshots::Snapshot>> {
+            return std::vector<snapshots::Snapshot>{
+                snapshot("/tmp/tmux_resurrect_20260503T150000.txt"),
+            };
+        },
+        .template_materializer = {},
+        .snapshot_restorer = {},
+        .snapshot_deleter = {},
+    }};
+}
+
+TEST(AppAssemblyTest, RefreshAllPopulatesAndRendersPanels) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+
+    const auto refreshed = app.refresh_all();
+
+    ASSERT_TRUE(refreshed.has_value()) << refreshed.error().display();
+    const auto rendered = render_to_string(app);
+    EXPECT_NE(rendered.find("Status"), std::string::npos);
+    EXPECT_NE(rendered.find("Sessions"), std::string::npos);
+    EXPECT_NE(rendered.find("Windows"), std::string::npos);
+    EXPECT_NE(rendered.find("Panes"), std::string::npos);
+    EXPECT_NE(rendered.find("Snapshots"), std::string::npos);
+    EXPECT_NE(rendered.find("ready"), std::string::npos);
+}
+
+TEST(AppAssemblyTest, DefaultKeymapFocusesPanelsAndFilter) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('2'), 100));
+    ASSERT_TRUE(app.shell().focus().current().has_value());
+    EXPECT_EQ(app.shell().focus().current()->as_str(), "sessions");
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('/'), 110));
+    EXPECT_TRUE(app.state().filter(PanelKind::kSessions).is_active());
+}
+
+TEST(AppAssemblyTest, HelpKeyOpensAndClosesHelpOverlay) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('?'), 100));
+    EXPECT_NE(render_to_string(app).find("show help"), std::string::npos);
+
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEscape), 110));
+    EXPECT_EQ(render_to_string(app).find("show help"), std::string::npos);
+}
+
+TEST(AppAssemblyTest, QuitKeyRequestsQuit) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('q'), 100));
+
+    EXPECT_TRUE(app.quit_requested());
+}
+
+TEST(AppAssemblyTest, AttachActionSetsExitRequestAndQuit) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+
+    const auto handled = app.handle_action(
+        actions::AttachSession{.session = tmux::SessionName::from_validated("dev")}, 100);
+
+    ASSERT_TRUE(handled.has_value()) << handled.error().display();
+    ASSERT_TRUE(app.exit_request().has_value());
+    EXPECT_EQ(app.exit_request()->argv,
+              (std::vector<std::string>{"tmux", "attach-session", "-t", "dev"}));
+    EXPECT_TRUE(app.quit_requested());
+}
+
+TEST(AppAssemblyTest, ConfirmationOverlayAcceptsPendingKillSession) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    ASSERT_TRUE(app.handle_action(
+                       actions::KillSession{
+                           .session = tmux::SessionName::from_validated("dev"),
+                       },
+                       100)
+                    .has_value());
+    EXPECT_NE(render_to_string(app).find("Kill session"), std::string::npos);
+
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kArrowRight), 110));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 120));
+
+    ASSERT_FALSE(fake.status_calls.empty());
+    EXPECT_EQ(fake.status_calls.back().args,
+              (std::vector<std::string>{"kill-session", "-t", "dev"}));
+}
+
+}  // namespace
+}  // namespace lazytmux

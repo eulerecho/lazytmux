@@ -69,6 +69,7 @@ public:
     [[nodiscard]] Dispatcher& dispatcher() noexcept;
     [[nodiscard]] NotificationStore& notifications() noexcept;
     [[nodiscard]] FocusOrder& focus() noexcept;
+    [[nodiscard]] const FocusOrder& focus() const noexcept;
 
     [[nodiscard]] bool quit_requested() const noexcept;
     [[nodiscard]] std::optional<std::string> top_popup() const;

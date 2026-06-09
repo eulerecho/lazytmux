@@ -1,0 +1,90 @@
+#pragma once
+
+#include <lazytmux/action_handlers.hpp>
+#include <lazytmux/actions.hpp>
+#include <lazytmux/app_state.hpp>
+#include <lazytmux/keybinds.hpp>
+#include <lazytmux/panels/panes.hpp>
+#include <lazytmux/panels/sessions.hpp>
+#include <lazytmux/panels/snapshots.hpp>
+#include <lazytmux/panels/status.hpp>
+#include <lazytmux/panels/windows.hpp>
+#include <lazytmux/ui/app.hpp>
+#include <lazytmux/ui/popups/confirm.hpp>
+#include <lazytmux/ui/popups/help.hpp>
+#include <lazytmux/views/main.hpp>
+
+#include <cstdint>
+#include <ftxui/dom/elements.hpp>
+#include <memory>
+#include <optional>
+#include <string>
+
+/// @file
+/// @brief Assembled interactive lazytmux TUI.
+
+namespace lazytmux {
+
+struct AppDependencies {
+    tmux::CommandRunner tmux_runner{tmux::default_command_runner()};
+    tmux::RunConfig run_config;
+    panels::SnapshotLister snapshot_lister{snapshots::list_snapshots};
+    actions::ActionHandler::TemplateMaterializer template_materializer;
+    actions::ActionHandler::SnapshotRestorer snapshot_restorer;
+    actions::ActionHandler::SnapshotDeleter snapshot_deleter;
+};
+
+class App {
+public:
+    explicit App(AppDependencies dependencies = {});
+
+    [[nodiscard]] Result<void> refresh_all();
+    [[nodiscard]] bool handle_key(const ui::Key& key, std::int64_t now_ms);
+    [[nodiscard]] Result<void> handle_action(const actions::Action& action, std::int64_t now_ms);
+    void tick(std::int64_t now_ms);
+    [[nodiscard]] ftxui::Element render(int width, int height) const;
+
+    [[nodiscard]] AppState& state() noexcept;
+    [[nodiscard]] const AppState& state() const noexcept;
+    [[nodiscard]] ui::App& shell() noexcept;
+    [[nodiscard]] const ui::App& shell() const noexcept;
+    [[nodiscard]] const std::optional<actions::ExitRequest>& exit_request() const noexcept;
+    [[nodiscard]] bool quit_requested() const noexcept;
+
+private:
+    template <typename Panel>
+    void register_panel(std::string id, Panel& panel);
+
+    void register_panels();
+    [[nodiscard]] ui::PanelSpec main_panel_spec();
+    [[nodiscard]] ui::KeyScope active_scope() const;
+    [[nodiscard]] bool enter_focused_filter();
+    [[nodiscard]] std::optional<PanelKind> focused_panel_kind() const;
+
+    [[nodiscard]] Result<void> dispatch_app_action(const actions::Action& action);
+    [[nodiscard]] Result<void> apply_handler_effects();
+    void open_help();
+    void open_confirmation(actions::ConfirmationRequest request);
+    [[nodiscard]] bool handle_help_key(const ui::Key& key, std::int64_t now_ms);
+    [[nodiscard]] bool handle_confirmation_key(const ui::Key& key, std::int64_t now_ms);
+    void push_notification(ui::NotificationRequest request);
+
+    AppState state_;
+    AppDependencies dependencies_;
+    keybinds::KeyMap keymap_;
+    actions::ActionHandler handler_;
+    panels::StatusPanel status_;
+    panels::SessionsPanel sessions_;
+    panels::WindowsPanel windows_;
+    panels::PanesPanel panes_;
+    panels::SnapshotsPanel snapshots_;
+    views::MainView main_view_;
+    ui::App shell_;
+    std::unique_ptr<ui::popups::HelpPopup> help_popup_;
+    std::unique_ptr<ui::popups::ConfirmPopup> confirm_popup_;
+    std::optional<actions::ConfirmationRequest> confirmation_request_;
+    std::optional<actions::ExitRequest> exit_request_;
+    bool quit_requested_{};
+};
+
+}  // namespace lazytmux

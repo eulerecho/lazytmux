@@ -61,6 +61,10 @@ void ActionHandler::set_snapshot_deleter(SnapshotDeleter deleter) {
     snapshot_deleter_ = std::move(deleter);
 }
 
+void ActionHandler::set_now_ms(std::int64_t now_ms) noexcept {
+    dependencies_.now_ms = now_ms;
+}
+
 Result<void> ActionHandler::handle(const Action& action) {
     return std::visit(
         [&](const auto& concrete) -> Result<void> {

@@ -1,0 +1,341 @@
+#include <lazytmux/app.hpp>
+
+#include <expected>
+#include <utility>
+#include <variant>
+
+namespace lazytmux {
+namespace {
+
+std::optional<PanelKind> panel_kind_for(std::string_view id) {
+    if (id == "status") {
+        return PanelKind::kStatus;
+    }
+    if (id == "sessions") {
+        return PanelKind::kSessions;
+    }
+    if (id == "windows") {
+        return PanelKind::kWindows;
+    }
+    if (id == "panes") {
+        return PanelKind::kPanes;
+    }
+    if (id == "snapshots") {
+        return PanelKind::kSnapshots;
+    }
+    if (id == "main") {
+        return PanelKind::kMain;
+    }
+    return std::nullopt;
+}
+
+Result<void> remember_first_error(std::optional<Error>& first_error, Result<void> result) {
+    if (!result.has_value() && !first_error.has_value()) {
+        first_error = std::move(result).error();
+    }
+    return {};
+}
+
+}  // namespace
+
+App::App(AppDependencies dependencies)
+    : dependencies_(std::move(dependencies)),
+      keymap_(keybinds::default_keymap()),
+      handler_(state_,
+               actions::ActionHandlerDependencies{
+                   .tmux_runner = dependencies_.tmux_runner,
+                   .run_config = dependencies_.run_config,
+                   .now_ms = 0,
+               }),
+      status_(state_, dependencies_.tmux_runner, dependencies_.run_config),
+      sessions_(state_, dependencies_.tmux_runner, dependencies_.run_config),
+      windows_(state_, dependencies_.tmux_runner, dependencies_.run_config),
+      panes_(state_, dependencies_.tmux_runner, dependencies_.run_config),
+      snapshots_(state_, dependencies_.snapshot_lister),
+      main_view_(state_, dependencies_.tmux_runner, dependencies_.run_config) {
+    if (dependencies_.template_materializer) {
+        handler_.set_template_materializer(std::move(dependencies_.template_materializer));
+    }
+    if (dependencies_.snapshot_restorer) {
+        handler_.set_snapshot_restorer(std::move(dependencies_.snapshot_restorer));
+    }
+    if (dependencies_.snapshot_deleter) {
+        handler_.set_snapshot_deleter(std::move(dependencies_.snapshot_deleter));
+    }
+    register_panels();
+}
+
+Result<void> App::refresh_all() {
+    std::optional<Error> first_error;
+    (void)remember_first_error(first_error, status_.refresh());
+    (void)remember_first_error(first_error, sessions_.refresh());
+    (void)remember_first_error(first_error, windows_.refresh());
+    (void)remember_first_error(first_error, panes_.refresh());
+    (void)remember_first_error(first_error, snapshots_.refresh());
+    (void)remember_first_error(first_error, main_view_.refresh());
+    if (first_error.has_value()) {
+        return std::unexpected(std::move(*first_error));
+    }
+    return {};
+}
+
+bool App::handle_key(const ui::Key& key, std::int64_t now_ms) {
+    if (handle_confirmation_key(key, now_ms)) {
+        return true;
+    }
+    if (handle_help_key(key, now_ms)) {
+        return true;
+    }
+
+    if (auto action = keymap_.handle_key(active_scope(), key, now_ms); action.has_value()) {
+        (void)handle_action(*action, now_ms);
+        return true;
+    }
+    return shell_.handle_key(key, now_ms);
+}
+
+Result<void> App::handle_action(const actions::Action& action, std::int64_t now_ms) {
+    handler_.set_now_ms(now_ms);
+    return dispatch_app_action(action);
+}
+
+void App::tick(std::int64_t now_ms) {
+    shell_.tick(now_ms);
+}
+
+ftxui::Element App::render(int width, int height) const {
+    auto base = shell_.render(width, height);
+    if (confirm_popup_ != nullptr) {
+        return ftxui::dbox({
+            std::move(base),
+            confirm_popup_->render(true) | ftxui::center,
+        });
+    }
+    if (help_popup_ != nullptr) {
+        return ftxui::dbox({
+            std::move(base),
+            help_popup_->render(true) | ftxui::center,
+        });
+    }
+    return base;
+}
+
+AppState& App::state() noexcept {
+    return state_;
+}
+
+const AppState& App::state() const noexcept {
+    return state_;
+}
+
+ui::App& App::shell() noexcept {
+    return shell_;
+}
+
+const ui::App& App::shell() const noexcept {
+    return shell_;
+}
+
+const std::optional<actions::ExitRequest>& App::exit_request() const noexcept {
+    return exit_request_;
+}
+
+bool App::quit_requested() const noexcept {
+    return quit_requested_ || shell_.quit_requested();
+}
+
+template <typename Panel>
+void App::register_panel(std::string id, Panel& panel) {
+    shell_.register_panel(ui::PanelSpec{
+        .id = ui::PanelId{std::move(id)},
+        .render = [&panel](bool focused) { return panel.render(focused); },
+        .handle_key = [&panel](const ui::Key& key) { return panel.handle_key(key); },
+    });
+}
+
+void App::register_panels() {
+    register_panel("status", status_);
+    register_panel("sessions", sessions_);
+    register_panel("windows", windows_);
+    register_panel("panes", panes_);
+    register_panel("snapshots", snapshots_);
+    shell_.register_panel(main_panel_spec());
+}
+
+ui::PanelSpec App::main_panel_spec() {
+    return ui::PanelSpec{
+        .id = ui::PanelId{"main"},
+        .render = [this](bool focused) { return main_view_.render(focused); },
+        .handle_key = [](const ui::Key&) -> std::optional<ui::Action> { return std::nullopt; },
+    };
+}
+
+ui::KeyScope App::active_scope() const {
+    if (confirm_popup_ != nullptr) {
+        return ui::KeyScope{"popup:" + confirmation_request_->id};
+    }
+    if (help_popup_ != nullptr) {
+        return ui::KeyScope{"popup:help"};
+    }
+    if (const auto current = shell_.focus().current(); current.has_value()) {
+        return ui::KeyScope{std::string{current->as_str()}};
+    }
+    return ui::KeyScope::global();
+}
+
+bool App::enter_focused_filter() {
+    const auto kind = focused_panel_kind();
+    if (!kind.has_value() || *kind == PanelKind::kStatus || *kind == PanelKind::kMain) {
+        return false;
+    }
+    state_.filter(*kind).enter();
+    return true;
+}
+
+std::optional<PanelKind> App::focused_panel_kind() const {
+    const auto current = shell_.focus().current();
+    if (!current.has_value()) {
+        return std::nullopt;
+    }
+    return panel_kind_for(current->as_str());
+}
+
+Result<void> App::dispatch_app_action(const actions::Action& action) {
+    return std::visit(
+        [&](const auto& concrete) -> Result<void> {
+            using T = std::decay_t<decltype(concrete)>;
+            if constexpr (std::is_same_v<T, actions::Quit>) {
+                quit_requested_ = true;
+                return {};
+            } else if constexpr (std::is_same_v<T, actions::Refresh>) {
+                return refresh_all();
+            } else if constexpr (std::is_same_v<T, actions::FocusNext>) {
+                (void)shell_.focus().next();
+                return {};
+            } else if constexpr (std::is_same_v<T, actions::FocusPrevious>) {
+                (void)shell_.focus().prev();
+                return {};
+            } else if constexpr (std::is_same_v<T, actions::FocusPanel>) {
+                (void)shell_.focus().focus(ui::PanelId{concrete.panel_id});
+                return {};
+            } else if constexpr (std::is_same_v<T, actions::FocusFilter>) {
+                (void)enter_focused_filter();
+                return {};
+            } else if constexpr (std::is_same_v<T, actions::OpenHelp>) {
+                open_help();
+                return {};
+            } else {
+                auto result = handler_.handle(action);
+                auto effects_result = apply_handler_effects();
+                if (!result.has_value()) {
+                    return result;
+                }
+                return effects_result;
+            }
+        },
+        action);
+}
+
+Result<void> App::apply_handler_effects() {
+    auto effects = handler_.take_effects();
+    if (effects.exit_request.has_value()) {
+        exit_request_ = std::move(effects.exit_request);
+        quit_requested_ = true;
+    }
+    if (effects.confirmation_request.has_value()) {
+        open_confirmation(std::move(*effects.confirmation_request));
+    }
+    if (effects.popup_request.has_value()) {
+        push_notification(ui::NotificationRequest{
+            .text = "Popup requested: " + *effects.popup_request,
+            .severity = ui::NotificationSeverity::kInfo,
+            .created_ms = 0,
+            .ttl_ms = 3000,
+            .tag = "popup",
+        });
+    }
+    for (auto& notification : effects.notifications) {
+        push_notification(std::move(notification));
+    }
+    if (effects.refresh_requested) {
+        return refresh_all();
+    }
+    return {};
+}
+
+void App::open_help() {
+    help_popup_ = std::make_unique<ui::popups::HelpPopup>(ui::popups::HelpPopupConfig{
+        .popup =
+            ui::PopupConfig{
+                .id = "help",
+                .title = "Keybindings",
+                .cancel_enabled = true,
+                .cancel_action = std::nullopt,
+                .sizing = ui::PopupSizing{.width = 72, .height = 18},
+            },
+        .commands = keymap_.help_commands(),
+        .empty_text = "No commands",
+        .visible_rows = 10,
+    });
+}
+
+void App::open_confirmation(actions::ConfirmationRequest request) {
+    confirmation_request_ = std::move(request);
+    confirm_popup_ = std::make_unique<ui::popups::ConfirmPopup>(ui::popups::ConfirmPopupConfig{
+        .popup =
+            ui::PopupConfig{
+                .id = confirmation_request_->id,
+                .title = confirmation_request_->title,
+                .cancel_enabled = true,
+                .cancel_action = std::nullopt,
+                .sizing = ui::PopupSizing{.width = 64, .height = 10},
+            },
+        .prompt = confirmation_request_->message,
+        .yes_action = ui::ClosePopup{.id = confirmation_request_->id},
+        .no_action = ui::ClosePopup{.id = confirmation_request_->id},
+        .initial_selection = ui::popups::ConfirmSelection::kNo,
+    });
+}
+
+bool App::handle_help_key(const ui::Key& key, std::int64_t) {
+    if (help_popup_ == nullptr) {
+        return false;
+    }
+    const auto result = help_popup_->handle_key(key);
+    if (!result.handled) {
+        return false;
+    }
+    if (result.should_close || help_popup_->closed()) {
+        help_popup_.reset();
+    }
+    return true;
+}
+
+bool App::handle_confirmation_key(const ui::Key& key, std::int64_t now_ms) {
+    if (confirm_popup_ == nullptr || !confirmation_request_.has_value()) {
+        return false;
+    }
+    const bool submitting = key == ui::Key::named(ui::KeyCode::kEnter);
+    const auto selected = confirm_popup_->selected();
+    const auto result = confirm_popup_->handle_key(key);
+    if (!result.handled) {
+        return false;
+    }
+    if (result.should_close || confirm_popup_->closed()) {
+        const auto id = confirmation_request_->id;
+        confirm_popup_.reset();
+        confirmation_request_.reset();
+        if (submitting && selected == ui::popups::ConfirmSelection::kYes) {
+            (void)handle_action(actions::ConfirmAccepted{.popup_id = id}, now_ms);
+        } else {
+            (void)handle_action(actions::ConfirmRejected{.popup_id = id}, now_ms);
+        }
+    }
+    return true;
+}
+
+void App::push_notification(ui::NotificationRequest request) {
+    (void)shell_.notifications().push(std::move(request));
+}
+
+}  // namespace lazytmux
