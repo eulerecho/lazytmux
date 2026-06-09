@@ -1,0 +1,144 @@
+#include <lazytmux/config.hpp>
+#include <lazytmux/snapshots/ops.hpp>
+#include <lazytmux/snapshots/restore.hpp>
+#include <lazytmux/templates.hpp>
+#include <lazytmux/tmux/commands.hpp>
+#include <lazytmux/tui.hpp>
+#include <lazytmux/ui/ftxui_key.hpp>
+
+#include <chrono>
+#include <expected>
+#include <format>
+#include <ftxui/component/component.hpp>
+#include <ftxui/component/screen_interactive.hpp>
+#include <ftxui/screen/terminal.hpp>
+#include <span>
+#include <string>
+#include <utility>
+
+namespace lazytmux::tui {
+namespace {
+
+std::int64_t now_ms() {
+    using Clock = std::chrono::steady_clock;
+    using Milliseconds = std::chrono::milliseconds;
+    return std::chrono::duration_cast<Milliseconds>(Clock::now().time_since_epoch()).count();
+}
+
+Result<void> run_interactive_loop(App& app) {
+    auto screen = ftxui::ScreenInteractive::Fullscreen();
+    auto component = ftxui::Renderer([&] {
+        const auto size = ftxui::Terminal::Size();
+        app.tick(now_ms());
+        return app.render(size.dimx, size.dimy);
+    });
+    component = ftxui::CatchEvent(component, [&](const ftxui::Event& event) {
+        const auto key = ui::key_from_ftxui(event);
+        if (!key.has_value()) {
+            return false;
+        }
+
+        const bool handled = app.handle_key(*key, now_ms());
+        if (app.quit_requested()) {
+            screen.ExitLoopClosure()();
+        }
+        return handled;
+    });
+
+    screen.Loop(component);
+    return {};
+}
+
+actions::ActionHandler::TemplateMaterializer make_template_materializer(
+    tmux::CommandRunner runner, tmux::RunConfig run_config) {
+    return [runner = std::move(runner), run_config = std::move(run_config)](
+               const actions::MaterializeTemplate& action) -> Result<void> {
+        auto loaded = config::load_config();
+        if (loaded.used_defaults_due_to_error) {
+            return std::unexpected(Error{
+                ErrorKind::kConfig,
+                loaded.warning.value_or(
+                    "config could not be loaded; refusing to materialize template"),
+            });
+        }
+
+        const auto& templates = loaded.config.templates.map;
+        const auto it = templates.find(action.template_name);
+        if (it == templates.end()) {
+            return std::unexpected(Error{
+                ErrorKind::kNotFound,
+                std::format("template not found: {}", action.template_name.as_str()),
+            });
+        }
+
+        return templates::materialize_template(
+            action.session, it->second, action.path, runner, run_config);
+    };
+}
+
+Result<void> replace_process(const exec::ReplaceProcess& replace,
+                             std::span<const std::string> argv) {
+    if (!replace) {
+        return std::unexpected(
+            Error{ErrorKind::kInternal, "TUI exec replacement is not configured"});
+    }
+    return replace(argv);
+}
+
+}  // namespace
+
+Dependencies default_dependencies(const tmux::SocketSelection& socket) {
+    auto runner = tmux::default_command_runner();
+    tmux::RunConfig run_config;
+    run_config.socket = socket;
+
+    return Dependencies{
+        .app = AppDependencies{
+            .tmux_runner = runner,
+            .run_config = run_config,
+            .snapshot_lister = snapshots::list_snapshots,
+            .template_materializer = make_template_materializer(runner, run_config),
+            .snapshot_restorer =
+                [](const actions::RestoreSnapshot& action) {
+                    return snapshots::restore_snapshot(action.path);
+                },
+            .snapshot_deleter =
+                [](const actions::DeleteSnapshot& action) {
+                    return snapshots::delete_snapshot(action.path);
+                },
+        },
+        .replace_process =
+            [](std::span<const std::string> argv) { return exec::replace_process(argv); },
+        .loop = run_interactive_loop,
+    };
+}
+
+Result<int> run(const tmux::SocketSelection& socket) {
+    return run(default_dependencies(socket));
+}
+
+Result<int> run(Dependencies dependencies) {
+    App app{std::move(dependencies.app)};
+    auto refreshed = app.refresh_all();
+    if (!refreshed.has_value()) {
+        return std::unexpected(std::move(refreshed).error());
+    }
+
+    if (!dependencies.loop) {
+        return std::unexpected(Error{ErrorKind::kInternal, "TUI loop is not configured"});
+    }
+    auto loop_result = dependencies.loop(app);
+    if (!loop_result.has_value()) {
+        return std::unexpected(std::move(loop_result).error());
+    }
+
+    if (app.exit_request().has_value()) {
+        auto replaced = replace_process(dependencies.replace_process, app.exit_request()->argv);
+        if (!replaced.has_value()) {
+            return std::unexpected(std::move(replaced).error());
+        }
+    }
+    return 0;
+}
+
+}  // namespace lazytmux::tui

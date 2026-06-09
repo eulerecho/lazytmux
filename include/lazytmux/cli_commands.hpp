@@ -32,6 +32,9 @@ struct CommandDependencies {
 
     /// @brief Replace this process with another executable. Injected in tests.
     exec::ReplaceProcess replace_process;
+
+    /// @brief Launch the interactive TUI. Injected in tests.
+    std::function<Result<int>(const tmux::SocketSelection&)> run_tui;
 };
 
 /// @brief Writable output channels used by CLI command execution.

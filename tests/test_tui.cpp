@@ -1,0 +1,171 @@
+#include <lazytmux/tui.hpp>
+
+#include <deque>
+#include <expected>
+#include <filesystem>
+#include <gtest/gtest.h>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace lazytmux::tui {
+namespace {
+
+struct RecordedCall {
+    std::vector<std::string> args;
+    tmux::RunConfig config;
+};
+
+struct FakeRunner {
+    std::vector<RecordedCall> output_calls;
+    std::vector<RecordedCall> status_calls;
+    std::deque<Result<std::string>> outputs;
+    std::deque<Result<bool>> statuses;
+
+    [[nodiscard]] tmux::CommandRunner command_runner() {
+        return tmux::CommandRunner{
+            .run = [this](std::span<const std::string> args,
+                          const tmux::RunConfig& config) -> Result<std::string> {
+                output_calls.push_back(RecordedCall{
+                    .args = std::vector<std::string>{args.begin(), args.end()},
+                    .config = config,
+                });
+                if (!outputs.empty()) {
+                    auto result = std::move(outputs.front());
+                    outputs.pop_front();
+                    return result;
+                }
+                return "";
+            },
+            .run_status = [this](std::span<const std::string> args,
+                                 const tmux::RunConfig& config) -> Result<bool> {
+                status_calls.push_back(RecordedCall{
+                    .args = std::vector<std::string>{args.begin(), args.end()},
+                    .config = config,
+                });
+                if (!statuses.empty()) {
+                    auto result = std::move(statuses.front());
+                    statuses.pop_front();
+                    return result;
+                }
+                return true;
+            },
+        };
+    }
+};
+
+struct Harness {
+    FakeRunner runner;
+    std::vector<std::vector<std::string>> exec_calls;
+    Result<void> exec_result{};
+
+    [[nodiscard]] Dependencies dependencies() {
+        runner.outputs.push_back(std::string{"12899|||1|||1776464199\n"});
+        runner.outputs.push_back(std::string{"46640|||dev|||/dev/pts/2|||xterm-256color\n"});
+        runner.outputs.push_back(std::string{"$1|||dev|||1|||0|||100\n"});
+        runner.outputs.push_back(std::string{"dev|||0|||@1|||editor|||1|||1\n"});
+        runner.outputs.push_back(std::string{"@1|||0|||%1|||nvim|||/repo|||1\n"});
+        runner.outputs.push_back(std::string{"ready\n"});
+
+        return Dependencies{
+            .app =
+                AppDependencies{
+                    .tmux_runner = runner.command_runner(),
+                    .run_config = {},
+                    .snapshot_lister = [] -> Result<std::vector<snapshots::Snapshot>> {
+                        return std::vector<snapshots::Snapshot>{};
+                    },
+                    .template_materializer = {},
+                    .snapshot_restorer = {},
+                    .snapshot_deleter = {},
+                },
+            .replace_process = [this](std::span<const std::string> argv) -> Result<void> {
+                exec_calls.emplace_back(argv.begin(), argv.end());
+                return exec_result;
+            },
+            .loop = {},
+        };
+    }
+};
+
+TEST(TuiRunTest, RefreshesBeforeRunningLoop) {
+    Harness harness;
+    auto dependencies = harness.dependencies();
+    bool loop_called = false;
+    dependencies.loop = [&](App& app) -> Result<void> {
+        loop_called = true;
+        EXPECT_FALSE(app.state().sessions().empty());
+        EXPECT_TRUE(app.handle_key(ui::Key::character('q'), 100));
+        return {};
+    };
+
+    auto exit_code = run(std::move(dependencies));
+
+    ASSERT_TRUE(exit_code.has_value()) << exit_code.error().display();
+    EXPECT_EQ(*exit_code, 0);
+    EXPECT_TRUE(loop_called);
+    EXPECT_TRUE(harness.exec_calls.empty());
+}
+
+TEST(TuiRunTest, ReplacesProcessForExitRequestAfterLoop) {
+    Harness harness;
+    auto dependencies = harness.dependencies();
+    dependencies.loop = [](App& app) -> Result<void> {
+        return app.handle_action(
+            actions::AttachSession{.session = tmux::SessionName::from_validated("dev")}, 100);
+    };
+
+    auto exit_code = run(std::move(dependencies));
+
+    ASSERT_TRUE(exit_code.has_value()) << exit_code.error().display();
+    EXPECT_EQ(*exit_code, 0);
+    ASSERT_EQ(harness.exec_calls.size(), 1U);
+    EXPECT_EQ(harness.exec_calls[0],
+              (std::vector<std::string>{"tmux", "attach-session", "-t", "dev"}));
+}
+
+TEST(TuiRunTest, RefreshFailureDoesNotEnterLoop) {
+    Harness harness;
+    auto dependencies = harness.dependencies();
+    dependencies.app.tmux_runner = tmux::CommandRunner{
+        .run = [](std::span<const std::string>, const tmux::RunConfig&) -> Result<std::string> {
+            return std::unexpected(
+                Error{ErrorKind::kExternalCommandFailure, "tmux server unavailable"});
+        },
+        .run_status = [](std::span<const std::string>, const tmux::RunConfig&) -> Result<bool> {
+            return std::unexpected(
+                Error{ErrorKind::kExternalCommandFailure, "tmux server unavailable"});
+        },
+    };
+    bool loop_called = false;
+    dependencies.loop = [&](App&) -> Result<void> {
+        loop_called = true;
+        return {};
+    };
+
+    auto exit_code = run(std::move(dependencies));
+
+    ASSERT_FALSE(exit_code.has_value());
+    EXPECT_NE(exit_code.error().message().find("tmux server unavailable"), std::string_view::npos);
+    EXPECT_FALSE(loop_called);
+    EXPECT_TRUE(harness.exec_calls.empty());
+}
+
+TEST(TuiRunTest, ReportsExecFailure) {
+    Harness harness;
+    harness.exec_result = std::unexpected(Error{ErrorKind::kIo, "execvp tmux failed"});
+    auto dependencies = harness.dependencies();
+    dependencies.loop = [](App& app) -> Result<void> {
+        return app.handle_action(
+            actions::AttachSession{.session = tmux::SessionName::from_validated("dev")}, 100);
+    };
+
+    auto exit_code = run(std::move(dependencies));
+
+    ASSERT_FALSE(exit_code.has_value());
+    EXPECT_NE(exit_code.error().message().find("execvp tmux failed"), std::string_view::npos);
+}
+
+}  // namespace
+}  // namespace lazytmux::tui

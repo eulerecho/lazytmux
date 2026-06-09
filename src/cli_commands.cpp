@@ -4,6 +4,7 @@
 #include <lazytmux/exec.hpp>
 #include <lazytmux/templates.hpp>
 #include <lazytmux/tmux/commands.hpp>
+#include <lazytmux/tui.hpp>
 #include <lazytmux/version.hpp>
 
 #include <cstdlib>
@@ -49,6 +50,8 @@ std::string command_name(CommandKind kind) {
             return "help";
         case CommandKind::kVersion:
             return "version";
+        case CommandKind::kTui:
+            return "tui";
         case CommandKind::kAttach:
             return "attach";
         case CommandKind::kSave:
@@ -108,6 +111,14 @@ Result<void> replace_process(const CommandDependencies& dependencies,
             Error{ErrorKind::kInternal, "CLI exec replacement callback is not configured"});
     }
     return dependencies.replace_process(argv);
+}
+
+Result<int> run_tui(const CommandDependencies& dependencies, const tmux::SocketSelection& socket) {
+    if (!dependencies.run_tui) {
+        return std::unexpected(
+            Error{ErrorKind::kInternal, "CLI TUI runner callback is not configured"});
+    }
+    return dependencies.run_tui(socket);
 }
 
 void write_config_warning(const OutputSinks& sinks, const config::LoadResult& loaded) {
@@ -255,6 +266,7 @@ CommandDependencies default_command_dependencies() {
         .locate_save_script = [] { return locate_default_save_script(); },
         .replace_process =
             [](std::span<const std::string> argv) { return exec::replace_process(argv); },
+        .run_tui = [](const tmux::SocketSelection& socket) { return tui::run(socket); },
     };
 }
 
@@ -269,6 +281,14 @@ int run_request(const CliRequest& request,
         case CommandKind::kVersion:
             write(sinks.out, std::format("lazytmux {}\n", kVersion));
             return kExitSuccess;
+        case CommandKind::kTui: {
+            auto status = run_tui(dependencies, request.socket);
+            if (!status) {
+                write_error(sinks, status.error());
+                return kExitFailure;
+            }
+            return *status;
+        }
         case CommandKind::kAttach:
             return run_attach(
                 request, std::get<AttachCommand>(request.command), dependencies, sinks);

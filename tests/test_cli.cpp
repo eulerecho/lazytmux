@@ -48,6 +48,12 @@ TEST(CliParseTest, SaveParsesWithoutArgs) {
     EXPECT_EQ(command_kind(request->command), CommandKind::kSave);
 }
 
+TEST(CliParseTest, TuiParsesWithoutArgs) {
+    auto request = parse({"tui"});
+    ASSERT_TRUE(request.has_value()) << request.error().display();
+    EXPECT_EQ(command_kind(request->command), CommandKind::kTui);
+}
+
 TEST(CliParseTest, ListTemplatesParsesWithoutArgs) {
     auto request = parse({"list-templates"});
     ASSERT_TRUE(request.has_value()) << request.error().display();
@@ -119,6 +125,12 @@ TEST(CliParseTest, ExtraAttachArgFails) {
     EXPECT_EQ(request.error().kind(), ErrorKind::kInvalidInput);
 }
 
+TEST(CliParseTest, ExtraTuiArgFails) {
+    auto request = parse({"tui", "extra"});
+    ASSERT_FALSE(request.has_value());
+    EXPECT_EQ(request.error().kind(), ErrorKind::kInvalidInput);
+}
+
 TEST(CliParseTest, GlobalOptionAfterCommandFails) {
     auto request = parse({"attach", "dev", "-S", "/tmp/tmux-test"});
     ASSERT_FALSE(request.has_value());
@@ -141,6 +153,7 @@ TEST(CliParseTest, MaterializeRequiresTemplateAndDirectory) {
 
 TEST(CliUsageTest, TopLevelUsageListsCommands) {
     const std::string text = usage();
+    EXPECT_NE(text.find("tui"), std::string::npos);
     EXPECT_NE(text.find("attach <session>"), std::string::npos);
     EXPECT_NE(text.find("list-templates"), std::string::npos);
     EXPECT_NE(text.find("materialize <template> <dir>"), std::string::npos);
@@ -148,6 +161,7 @@ TEST(CliUsageTest, TopLevelUsageListsCommands) {
 
 TEST(CliUsageTest, CommandUsageDescribesSpecificCommand) {
     EXPECT_NE(command_usage(CommandKind::kAttach).find("attach <session>"), std::string::npos);
+    EXPECT_NE(command_usage(CommandKind::kTui).find("tui"), std::string::npos);
     EXPECT_NE(command_usage(CommandKind::kSave).find("save"), std::string::npos);
     EXPECT_NE(command_usage(CommandKind::kMaterialize).find("materialize <template> <dir>"),
               std::string::npos);

@@ -75,6 +75,7 @@ target_sources(lazytmux_core
         src/tmux/parse.cpp
         src/tmux/run.cpp
         src/tmux/socket.cpp
+        src/tui.cpp
         src/ui/action.cpp
         src/ui/app.cpp
         src/ui/focus.cpp
@@ -167,6 +168,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_tmux_commands.cpp
         tests/test_tmux_run.cpp
         tests/test_timestamp.cpp
+        tests/test_tui.cpp
         tests/test_windows_panel.cpp
         tests/test_types.cpp
         tests/test_ui_action.cpp

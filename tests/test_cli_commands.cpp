@@ -72,6 +72,8 @@ struct Harness {
         std::filesystem::path{"/home/u/.tmux/plugins/tmux-resurrect/scripts/save.sh"}};
     std::vector<std::vector<std::string>> exec_calls;
     Result<void> exec_result{};
+    std::vector<tmux::SocketSelection> tui_calls;
+    Result<int> tui_result{kExitSuccess};
     std::string out;
     std::string err;
 
@@ -87,6 +89,10 @@ struct Harness {
             .replace_process = [this](std::span<const std::string> argv) -> Result<void> {
                 exec_calls.emplace_back(argv.begin(), argv.end());
                 return exec_result;
+            },
+            .run_tui = [this](const tmux::SocketSelection& socket) -> Result<int> {
+                tui_calls.push_back(socket);
+                return tui_result;
             },
         };
     }
@@ -136,6 +142,33 @@ TEST(CliCommandTest, VersionPrintsVersionWithoutLoadingConfig) {
     EXPECT_EQ(exit_code, kExitSuccess);
     EXPECT_NE(harness.out.find("lazytmux "), std::string::npos);
     EXPECT_TRUE(harness.err.empty());
+    EXPECT_EQ(harness.config_loads, 0);
+}
+
+TEST(CliCommandTest, TuiRunsWithSocketSelectionWithoutLoadingConfig) {
+    Harness harness;
+
+    const int exit_code = run(harness, {"-L", "work", "tui"});
+
+    EXPECT_EQ(exit_code, kExitSuccess);
+    EXPECT_TRUE(harness.out.empty());
+    EXPECT_TRUE(harness.err.empty());
+    EXPECT_EQ(harness.config_loads, 0);
+    ASSERT_EQ(harness.tui_calls.size(), 1U);
+    EXPECT_EQ(harness.tui_calls[0].kind, tmux::SocketSelectionKind::kNamed);
+    EXPECT_EQ(harness.tui_calls[0].value, "work");
+}
+
+TEST(CliCommandTest, TuiFailurePrintsError) {
+    Harness harness;
+    harness.tui_result =
+        std::unexpected(Error{ErrorKind::kExternalCommandFailure, "tmux server unavailable"});
+
+    const int exit_code = run(harness, {"tui"});
+
+    EXPECT_EQ(exit_code, kExitFailure);
+    EXPECT_TRUE(harness.out.empty());
+    EXPECT_NE(harness.err.find("tmux server unavailable"), std::string::npos);
     EXPECT_EQ(harness.config_loads, 0);
 }
 

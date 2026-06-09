@@ -21,6 +21,8 @@ enum class CommandKind {
     kHelp,
     /// @brief Print the binary version.
     kVersion,
+    /// @brief Launch the interactive TUI.
+    kTui,
     /// @brief Attach to a tmux session.
     kAttach,
     /// @brief Ask tmux-resurrect to save state.
@@ -36,6 +38,9 @@ struct HelpCommand {};
 
 /// @brief Request to print the binary version.
 struct VersionCommand {};
+
+/// @brief Request to launch the interactive TUI.
+struct TuiCommand {};
 
 /// @brief Request to attach to an existing tmux session.
 struct AttachCommand {
@@ -61,6 +66,7 @@ struct MaterializeCommand {
 /// @brief Parsed subcommand payload.
 using Command = std::variant<HelpCommand,
                              VersionCommand,
+                             TuiCommand,
                              AttachCommand,
                              SaveCommand,
                              ListTemplatesCommand,

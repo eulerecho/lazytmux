@@ -80,6 +80,17 @@ namespace {
     return SaveCommand{};
 }
 
+[[nodiscard]] Result<Command> parse_tui(std::span<const std::string_view> args) {
+    auto global_option = reject_global_option_after_command(args);
+    if (!global_option) {
+        return std::unexpected(std::move(global_option).error());
+    }
+    if (!args.empty()) {
+        return std::unexpected(usage_error("tui does not accept positional arguments"));
+    }
+    return TuiCommand{};
+}
+
 [[nodiscard]] Result<Command> parse_list_templates(std::span<const std::string_view> args) {
     auto global_option = reject_global_option_after_command(args);
     if (!global_option) {
@@ -168,6 +179,9 @@ Result<CliRequest> parse_args(std::span<const std::string_view> args) {
     if (command == "attach") {
         return make_request(std::move(socket), parse_attach(command_args));
     }
+    if (command == "tui") {
+        return make_request(std::move(socket), parse_tui(command_args));
+    }
     if (command == "save") {
         return make_request(std::move(socket), parse_save(command_args));
     }
@@ -185,6 +199,7 @@ std::string usage() {
     return "usage: lazytmux [--help] [--version] [-L name | -S path] <command> [args]\n"
            "\n"
            "commands:\n"
+           "  tui\n"
            "  attach <session>\n"
            "  save\n"
            "  list-templates\n"
@@ -197,6 +212,8 @@ std::string command_usage(CommandKind kind) {
             return usage();
         case CommandKind::kVersion:
             return "usage: lazytmux --version\n";
+        case CommandKind::kTui:
+            return "usage: lazytmux [-L name | -S path] tui\n";
         case CommandKind::kAttach:
             return "usage: lazytmux [-L name | -S path] attach <session>\n";
         case CommandKind::kSave:
@@ -218,6 +235,8 @@ CommandKind command_kind(const Command& command) noexcept {
                 return CommandKind::kHelp;
             } else if constexpr (std::is_same_v<T, VersionCommand>) {
                 return CommandKind::kVersion;
+            } else if constexpr (std::is_same_v<T, TuiCommand>) {
+                return CommandKind::kTui;
             } else if constexpr (std::is_same_v<T, AttachCommand>) {
                 return CommandKind::kAttach;
             } else if constexpr (std::is_same_v<T, SaveCommand>) {
