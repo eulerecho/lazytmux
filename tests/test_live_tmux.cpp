@@ -5,6 +5,7 @@
 #include <lazytmux/tmux/ids.hpp>
 #include <lazytmux/tmux/run.hpp>
 #include <lazytmux/tmux/types.hpp>
+#include <lazytmux/tui.hpp>
 
 #include <algorithm>
 #include <cerrno>
@@ -15,6 +16,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <ftxui/screen/screen.hpp>
 #include <gtest/gtest.h>
 #include <iterator>
 #include <optional>
@@ -249,6 +251,13 @@ TEST(LiveTmuxTest, CliBinaryPrintsVersion) {
     EXPECT_NE(version->stdout_text.find("lazytmux "), std::string::npos);
 }
 
+std::string render_app(const App& app, int width = 100, int height = 30) {
+    auto screen =
+        ftxui::Screen::Create(ftxui::Dimension::Fixed(width), ftxui::Dimension::Fixed(height));
+    ftxui::Render(screen, app.render(width, height));
+    return screen.ToString();
+}
+
 TEST(LiveTmuxTest, StartsScratchServerAndListsSessions) {
     if (!tmux_available()) {
         GTEST_SKIP() << "tmux executable is not available";
@@ -475,6 +484,42 @@ TEST(LiveTmuxTest, CliBinaryAttachReplacesProcessWithTmux) {
     EXPECT_NE(attached->exit_code, 0);
     EXPECT_EQ(attached->stderr_text.find("session not found"), std::string::npos);
     EXPECT_EQ(attached->stderr_text.find("tmux has-session"), std::string::npos);
+}
+
+TEST(LiveTmuxTest, TuiStartsRefreshesAndHandlesGlobalKeys) {
+    if (!tmux_available()) {
+        GTEST_SKIP() << "tmux executable is not available";
+    }
+    LiveTmuxServer server{"tui"};
+    auto started = server.start();
+    ASSERT_TRUE(started.has_value()) << started.error().display();
+
+    auto dependencies = tui::default_dependencies(server.config().socket);
+    dependencies.app.run_config = server.config();
+    dependencies.app.snapshot_lister = [] -> Result<std::vector<snapshots::Snapshot>> {
+        return std::vector<snapshots::Snapshot>{};
+    };
+
+    bool loop_called = false;
+    dependencies.loop = [&](App& app) -> Result<void> {
+        loop_called = true;
+        EXPECT_FALSE(app.state().sessions().empty());
+
+        EXPECT_TRUE(app.handle_key(ui::Key::character('r'), 100));
+        EXPECT_TRUE(app.handle_key(ui::Key::character('?'), 110));
+        EXPECT_NE(render_app(app).find("show help"), std::string::npos);
+        EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEscape), 120));
+        EXPECT_EQ(render_app(app).find("show help"), std::string::npos);
+
+        EXPECT_TRUE(app.handle_key(ui::Key::character('q'), 130));
+        return {};
+    };
+
+    auto exit_code = tui::run(std::move(dependencies));
+
+    ASSERT_TRUE(exit_code.has_value()) << exit_code.error().display();
+    EXPECT_EQ(*exit_code, 0);
+    EXPECT_TRUE(loop_called);
 }
 
 }  // namespace
