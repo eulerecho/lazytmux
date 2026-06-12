@@ -1,4 +1,5 @@
 #include <lazytmux/config.hpp>
+#include <lazytmux/frecency_rank.hpp>
 #include <lazytmux/snapshots/ops.hpp>
 #include <lazytmux/snapshots/restore.hpp>
 #include <lazytmux/templates.hpp>
@@ -7,11 +8,14 @@
 #include <lazytmux/ui/ftxui_key.hpp>
 
 #include <chrono>
+#include <cstdlib>
 #include <expected>
+#include <filesystem>
 #include <format>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/screen/terminal.hpp>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -23,6 +27,25 @@ std::int64_t now_ms() {
     using Clock = std::chrono::steady_clock;
     using Milliseconds = std::chrono::milliseconds;
     return std::chrono::duration_cast<Milliseconds>(Clock::now().time_since_epoch()).count();
+}
+
+std::int64_t now_unix_seconds() {
+    using Clock = std::chrono::system_clock;
+    using Seconds = std::chrono::seconds;
+    return std::chrono::duration_cast<Seconds>(Clock::now().time_since_epoch()).count();
+}
+
+Result<std::filesystem::path> default_frecency_store_path() {
+    if (const char* state = std::getenv("XDG_STATE_HOME");
+        state != nullptr && !std::string_view{state}.empty()) {
+        return std::filesystem::path{state} / "lazytmux" / "frecency.json";
+    }
+    if (const char* home = std::getenv("HOME");
+        home != nullptr && !std::string_view{home}.empty()) {
+        return std::filesystem::path{home} / ".local" / "state" / "lazytmux" / "frecency.json";
+    }
+    return std::unexpected(
+        Error{ErrorKind::kNotFound, "HOME or XDG_STATE_HOME is required for frecency store"});
 }
 
 Result<void> run_interactive_loop(App& app) {
@@ -93,18 +116,24 @@ Dependencies default_dependencies(const tmux::SocketSelection& socket) {
     run_config.socket = socket;
 
     return Dependencies{
-        .app =
-            AppDependencies{
-                .tmux_runner = runner,
-                .run_config = run_config,
-                .snapshot_lister = snapshots::list_snapshots,
-                .template_materializer = make_template_materializer(runner, run_config),
-                .snapshot_restorer = {},
-                .snapshot_deleter =
-                    [](const actions::DeleteSnapshot& action) {
-                        return snapshots::delete_snapshot(action.path);
-                    },
+        .app = AppDependencies{
+            .tmux_runner = runner,
+            .run_config = run_config,
+            .snapshot_lister = snapshots::list_snapshots,
+            .template_materializer = make_template_materializer(runner, run_config),
+            .snapshot_restorer = {},
+            .snapshot_deleter =
+                [](const actions::DeleteSnapshot& action) {
+                    return snapshots::delete_snapshot(action.path);
+                },
+            .session_visit_recorder = [](const tmux::SessionName& session) -> Result<void> {
+                auto path = default_frecency_store_path();
+                if (!path.has_value()) {
+                    return std::unexpected(std::move(path).error());
+                }
+                return frecency::record_session_visit(*path, session, now_unix_seconds());
             },
+        },
         .replace_process =
             [](std::span<const std::string> argv) { return exec::replace_process(argv); },
         .loop = run_interactive_loop,

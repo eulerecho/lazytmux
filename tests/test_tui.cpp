@@ -79,6 +79,7 @@ struct Harness {
                     .template_materializer = {},
                     .snapshot_restorer = {},
                     .snapshot_deleter = {},
+                    .session_visit_recorder = {},
                 },
             .replace_process = [this](std::span<const std::string> argv) -> Result<void> {
                 exec_calls.emplace_back(argv.begin(), argv.end());

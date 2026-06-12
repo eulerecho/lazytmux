@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <ftxui/dom/elements.hpp>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -29,12 +30,15 @@
 namespace lazytmux {
 
 struct AppDependencies {
+    using SessionVisitRecorder = std::function<Result<void>(const tmux::SessionName&)>;
+
     tmux::CommandRunner tmux_runner{tmux::default_command_runner()};
     tmux::RunConfig run_config;
     panels::SnapshotLister snapshot_lister{snapshots::list_snapshots};
     actions::ActionHandler::TemplateMaterializer template_materializer;
     actions::ActionHandler::SnapshotRestorer snapshot_restorer;
     actions::ActionHandler::SnapshotDeleter snapshot_deleter;
+    SessionVisitRecorder session_visit_recorder;
 };
 
 class App {
@@ -72,6 +76,13 @@ private:
                                                    std::int64_t now_ms);
     [[nodiscard]] Result<void> fail_app_action(std::string message, std::int64_t now_ms);
     [[nodiscard]] std::filesystem::path selected_pane_path() const;
+    [[nodiscard]] std::optional<tmux::SessionName> visit_session_for(
+        const actions::SwitchSession& action) const;
+    void record_session_visit(const tmux::SessionName& session, std::int64_t now_ms);
+    [[nodiscard]] Result<void> dispatch_handler_action(
+        const actions::Action& action,
+        std::optional<tmux::SessionName> visit_session,
+        std::int64_t now_ms);
     [[nodiscard]] Result<void> start_snapshot_restore(const actions::RestoreSnapshot& action);
     void poll_snapshot_restore(std::int64_t now_ms);
     void publish_snapshot_restore_completion(Result<void> result, std::int64_t now_ms);

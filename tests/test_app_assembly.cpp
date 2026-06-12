@@ -95,6 +95,7 @@ App make_app(FakeRunner& fake) {
         .template_materializer = {},
         .snapshot_restorer = {},
         .snapshot_deleter = {},
+        .session_visit_recorder = {},
     }};
 }
 
@@ -153,6 +154,7 @@ TEST(AppAssemblyTest, TemplateKeyOpensInputAndMaterializesSubmittedTemplate) {
         },
         .snapshot_restorer = {},
         .snapshot_deleter = {},
+        .session_visit_recorder = {},
     }};
     ASSERT_TRUE(app.refresh_all().has_value());
 
@@ -226,6 +228,31 @@ TEST(AppAssemblyTest, PanelKeybindSwitchesSelectedWindowAndPane) {
               (std::vector<std::string>{"tmux", "switch-client", "-t", "%1"}));
 }
 
+TEST(AppAssemblyTest, ExitActionsRecordSessionVisit) {
+    FakeRunner fake;
+    std::vector<std::string> visits;
+    auto app = App{AppDependencies{
+        .tmux_runner = fake.command_runner(),
+        .run_config = {},
+        .snapshot_lister = [] -> Result<std::vector<snapshots::Snapshot>> {
+            return std::vector<snapshots::Snapshot>{};
+        },
+        .template_materializer = {},
+        .snapshot_restorer = {},
+        .snapshot_deleter = {},
+        .session_visit_recorder = [&](const tmux::SessionName& session) -> Result<void> {
+            visits.emplace_back(session.as_str());
+            return {};
+        },
+    }};
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('3'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 110));
+
+    EXPECT_EQ(visits, (std::vector<std::string>{"dev"}));
+}
+
 TEST(AppAssemblyTest, PanelKeybindRunsSelectedPaneOperation) {
     FakeRunner fake;
     auto app = make_app(fake);
@@ -273,6 +300,7 @@ TEST(AppAssemblyTest, SnapshotRestoreCompletionIsPublishedOnTick) {
             return {};
         },
         .snapshot_deleter = {},
+        .session_visit_recorder = {},
     }};
     ASSERT_TRUE(app.refresh_all().has_value());
 

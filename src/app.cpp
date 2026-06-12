@@ -242,6 +242,10 @@ Result<void> App::dispatch_app_action(const actions::Action& action, std::int64_
             } else if constexpr (std::is_same_v<T, actions::OpenTemplatePicker>) {
                 open_template_input();
                 return {};
+            } else if constexpr (std::is_same_v<T, actions::AttachSession>) {
+                return dispatch_handler_action(action, concrete.session, now_ms);
+            } else if constexpr (std::is_same_v<T, actions::SwitchSession>) {
+                return dispatch_handler_action(action, visit_session_for(concrete), now_ms);
             } else if constexpr (std::is_same_v<T, actions::AttachSelectedSession>) {
                 if (!state_.selected_session().has_value()) {
                     return fail_app_action("No selected session", now_ms);
@@ -320,12 +324,7 @@ Result<void> App::dispatch_app_action(const actions::Action& action, std::int64_
                 return dispatch_app_action(
                     actions::DeleteSnapshot{.path = *snapshots_.selected_snapshot()}, now_ms);
             } else {
-                auto result = handler_.handle(action);
-                auto effects_result = apply_handler_effects();
-                if (!result.has_value()) {
-                    return result;
-                }
-                return effects_result;
+                return dispatch_handler_action(action, std::nullopt, now_ms);
             }
         },
         action);
@@ -352,6 +351,44 @@ std::filesystem::path App::selected_pane_path() const {
         }
     }
     return std::filesystem::current_path();
+}
+
+std::optional<tmux::SessionName> App::visit_session_for(
+    const actions::SwitchSession& action) const {
+    if (std::holds_alternative<tmux::SessionName>(action.target)) {
+        return std::get<tmux::SessionName>(action.target);
+    }
+    return state_.selected_session();
+}
+
+void App::record_session_visit(const tmux::SessionName& session, std::int64_t now_ms) {
+    if (!dependencies_.session_visit_recorder) {
+        return;
+    }
+    auto recorded = dependencies_.session_visit_recorder(session);
+    if (!recorded.has_value()) {
+        push_notification(ui::NotificationRequest{
+            .text = "Frecency update failed: " + std::string{recorded.error().message()},
+            .severity = ui::NotificationSeverity::kError,
+            .created_ms = now_ms,
+            .ttl_ms = 6000,
+            .tag = "frecency",
+        });
+    }
+}
+
+Result<void> App::dispatch_handler_action(const actions::Action& action,
+                                          std::optional<tmux::SessionName> visit_session,
+                                          std::int64_t now_ms) {
+    auto result = handler_.handle(action);
+    auto effects_result = apply_handler_effects();
+    if (!result.has_value()) {
+        return result;
+    }
+    if (visit_session.has_value()) {
+        record_session_visit(*visit_session, now_ms);
+    }
+    return effects_result;
 }
 
 Result<void> App::start_snapshot_restore(const actions::RestoreSnapshot& action) {
