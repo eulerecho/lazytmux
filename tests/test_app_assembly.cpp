@@ -2,6 +2,7 @@
 
 #include <ftxui/screen/screen.hpp>
 #include <gtest/gtest.h>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -135,6 +136,37 @@ TEST(AppAssemblyTest, HelpKeyOpensAndClosesHelpOverlay) {
 
     EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEscape), 110));
     EXPECT_EQ(render_to_string(app).find("show help"), std::string::npos);
+}
+
+TEST(AppAssemblyTest, TemplateKeyOpensInputAndMaterializesSubmittedTemplate) {
+    FakeRunner fake;
+    std::optional<actions::MaterializeTemplate> materialized;
+    auto app = App{AppDependencies{
+        .tmux_runner = fake.command_runner(),
+        .run_config = {},
+        .snapshot_lister = [] -> Result<std::vector<snapshots::Snapshot>> {
+            return std::vector<snapshots::Snapshot>{};
+        },
+        .template_materializer = [&](const actions::MaterializeTemplate& action) -> Result<void> {
+            materialized = action;
+            return {};
+        },
+        .snapshot_restorer = {},
+        .snapshot_deleter = {},
+    }};
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('T'), 100));
+    EXPECT_NE(render_to_string(app).find("Materialize Template"), std::string::npos);
+    EXPECT_TRUE(app.handle_key(ui::Key::character('d'), 110));
+    EXPECT_TRUE(app.handle_key(ui::Key::character('e'), 120));
+    EXPECT_TRUE(app.handle_key(ui::Key::character('v'), 130));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 140));
+
+    ASSERT_TRUE(materialized.has_value());
+    EXPECT_EQ(materialized->session.as_str(), "dev");
+    EXPECT_EQ(materialized->template_name.as_str(), "dev");
+    EXPECT_EQ(materialized->path, std::filesystem::current_path());
 }
 
 TEST(AppAssemblyTest, QuitKeyRequestsQuit) {

@@ -12,6 +12,7 @@
 #include <lazytmux/ui/app.hpp>
 #include <lazytmux/ui/popups/confirm.hpp>
 #include <lazytmux/ui/popups/help.hpp>
+#include <lazytmux/ui/popups/input.hpp>
 #include <lazytmux/views/main.hpp>
 
 #include <cstdint>
@@ -53,6 +54,10 @@ public:
     [[nodiscard]] bool quit_requested() const noexcept;
 
 private:
+    enum class InputKind {
+        kTemplateName,
+    };
+
     template <typename Panel>
     void register_panel(std::string id, Panel& panel);
 
@@ -68,8 +73,13 @@ private:
     [[nodiscard]] std::filesystem::path selected_pane_path() const;
     [[nodiscard]] Result<void> apply_handler_effects();
     void open_help();
+    void open_template_input();
     void open_confirmation(actions::ConfirmationRequest request);
     [[nodiscard]] bool handle_help_key(const ui::Key& key, std::int64_t now_ms);
+    [[nodiscard]] bool handle_input_key(const ui::Key& key, std::int64_t now_ms);
+    [[nodiscard]] Result<void> handle_input_submit(InputKind kind,
+                                                   std::string value,
+                                                   std::int64_t now_ms);
     [[nodiscard]] bool handle_confirmation_key(const ui::Key& key, std::int64_t now_ms);
     void push_notification(ui::NotificationRequest request);
 
@@ -85,8 +95,10 @@ private:
     views::MainView main_view_;
     ui::App shell_;
     std::unique_ptr<ui::popups::HelpPopup> help_popup_;
+    std::unique_ptr<ui::popups::InputPopup> input_popup_;
     std::unique_ptr<ui::popups::ConfirmPopup> confirm_popup_;
     std::optional<actions::ConfirmationRequest> confirmation_request_;
+    std::optional<InputKind> input_kind_;
     std::optional<actions::ExitRequest> exit_request_;
     bool quit_requested_{};
 };

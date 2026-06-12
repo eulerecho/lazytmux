@@ -85,6 +85,9 @@ bool App::handle_key(const ui::Key& key, std::int64_t now_ms) {
     if (handle_confirmation_key(key, now_ms)) {
         return true;
     }
+    if (handle_input_key(key, now_ms)) {
+        return true;
+    }
     if (handle_help_key(key, now_ms)) {
         return true;
     }
@@ -111,6 +114,12 @@ ftxui::Element App::render(int width, int height) const {
         return ftxui::dbox({
             std::move(base),
             confirm_popup_->render(true) | ftxui::center,
+        });
+    }
+    if (input_popup_ != nullptr) {
+        return ftxui::dbox({
+            std::move(base),
+            input_popup_->render(true) | ftxui::center,
         });
     }
     if (help_popup_ != nullptr) {
@@ -176,6 +185,9 @@ ui::KeyScope App::active_scope() const {
     if (confirm_popup_ != nullptr) {
         return ui::KeyScope{"popup:" + confirmation_request_->id};
     }
+    if (input_popup_ != nullptr) {
+        return ui::KeyScope{"popup:input"};
+    }
     if (help_popup_ != nullptr) {
         return ui::KeyScope{"popup:help"};
     }
@@ -225,6 +237,9 @@ Result<void> App::dispatch_app_action(const actions::Action& action, std::int64_
                 return {};
             } else if constexpr (std::is_same_v<T, actions::OpenHelp>) {
                 open_help();
+                return {};
+            } else if constexpr (std::is_same_v<T, actions::OpenTemplatePicker>) {
+                open_template_input();
                 return {};
             } else if constexpr (std::is_same_v<T, actions::AttachSelectedSession>) {
                 if (!state_.selected_session().has_value()) {
@@ -381,6 +396,31 @@ void App::open_help() {
     });
 }
 
+void App::open_template_input() {
+    input_kind_ = InputKind::kTemplateName;
+    input_popup_ = std::make_unique<ui::popups::InputPopup>(ui::popups::InputPopupConfig{
+        .popup =
+            ui::PopupConfig{
+                .id = "template-name",
+                .title = "Materialize Template",
+                .cancel_enabled = true,
+                .cancel_action = std::nullopt,
+                .sizing = ui::PopupSizing{.width = 64, .height = 8},
+            },
+        .prompt = "Template name",
+        .initial_value = "",
+        .empty_submit_policy = ui::popups::EmptySubmitPolicy::kReject,
+        .submit =
+            [](std::string value) {
+                return ui::ShowNotification{
+                    .tag = "template",
+                    .message = "Template submitted: " + value,
+                };
+            },
+        .completer = {},
+    });
+}
+
 void App::open_confirmation(actions::ConfirmationRequest request) {
     confirmation_request_ = std::move(request);
     confirm_popup_ = std::make_unique<ui::popups::ConfirmPopup>(ui::popups::ConfirmPopupConfig{
@@ -411,6 +451,55 @@ bool App::handle_help_key(const ui::Key& key, std::int64_t) {
         help_popup_.reset();
     }
     return true;
+}
+
+bool App::handle_input_key(const ui::Key& key, std::int64_t now_ms) {
+    if (input_popup_ == nullptr || !input_kind_.has_value()) {
+        return false;
+    }
+
+    const bool submitting = key == ui::Key::named(ui::KeyCode::kEnter);
+    const auto result = input_popup_->handle_key(key);
+    if (!result.handled) {
+        return false;
+    }
+    if (result.should_close || input_popup_->closed()) {
+        auto value = input_popup_->value();
+        const auto kind = *input_kind_;
+        input_popup_.reset();
+        input_kind_.reset();
+        if (submitting) {
+            (void)handle_input_submit(kind, std::move(value), now_ms);
+        }
+    }
+    return true;
+}
+
+Result<void> App::handle_input_submit(InputKind kind, std::string value, std::int64_t now_ms) {
+    switch (kind) {
+        case InputKind::kTemplateName: {
+            auto template_name = tmux::TemplateName::make(value);
+            if (!template_name.has_value()) {
+                return fail_app_action(
+                    "Invalid template name: " + std::string{template_name.error().message()},
+                    now_ms);
+            }
+            auto session = tmux::SessionName::make(value);
+            if (!session.has_value()) {
+                return fail_app_action("Template name cannot be used as a session name: " +
+                                           std::string{session.error().message()},
+                                       now_ms);
+            }
+            return handle_action(
+                actions::MaterializeTemplate{
+                    .session = std::move(*session),
+                    .template_name = std::move(*template_name),
+                    .path = std::filesystem::current_path(),
+                },
+                now_ms);
+        }
+    }
+    return {};
 }
 
 bool App::handle_confirmation_key(const ui::Key& key, std::int64_t now_ms) {
