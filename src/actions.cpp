@@ -33,6 +33,18 @@ ActionMetadata metadata_for(const OpenHelp&) {
     return {.name = "app.open_help", .group = ActionGroup::kApp};
 }
 
+ActionMetadata metadata_for(const AttachSelectedSession&) {
+    return {.name = "sessions.attach_selected", .group = ActionGroup::kSessions};
+}
+
+ActionMetadata metadata_for(const SwitchSelectedSession&) {
+    return {.name = "sessions.switch_selected", .group = ActionGroup::kSessions};
+}
+
+ActionMetadata metadata_for(const KillSelectedSession&) {
+    return {.name = "sessions.kill_selected", .group = ActionGroup::kSessions};
+}
+
 ActionMetadata metadata_for(const AttachSession&) {
     return {.name = "sessions.attach", .group = ActionGroup::kSessions};
 }
@@ -51,6 +63,14 @@ ActionMetadata metadata_for(const RenameSession&) {
 
 ActionMetadata metadata_for(const KillSession&) {
     return {.name = "sessions.kill", .group = ActionGroup::kSessions};
+}
+
+ActionMetadata metadata_for(const SwitchSelectedWindow&) {
+    return {.name = "windows.switch_selected", .group = ActionGroup::kWindows};
+}
+
+ActionMetadata metadata_for(const KillSelectedWindow&) {
+    return {.name = "windows.kill_selected", .group = ActionGroup::kWindows};
 }
 
 ActionMetadata metadata_for(const NewWindow&) {
@@ -101,6 +121,26 @@ ActionMetadata metadata_for(const SendKeys&) {
     return {.name = "panes.send_keys", .group = ActionGroup::kPanes};
 }
 
+ActionMetadata metadata_for(const SwitchSelectedPane&) {
+    return {.name = "panes.switch_selected", .group = ActionGroup::kPanes};
+}
+
+ActionMetadata metadata_for(const SplitSelectedPane&) {
+    return {.name = "panes.split_selected", .group = ActionGroup::kPanes};
+}
+
+ActionMetadata metadata_for(const KillSelectedPane&) {
+    return {.name = "panes.kill_selected", .group = ActionGroup::kPanes};
+}
+
+ActionMetadata metadata_for(const BreakSelectedPane&) {
+    return {.name = "panes.break_selected", .group = ActionGroup::kPanes};
+}
+
+ActionMetadata metadata_for(const ToggleSelectedPaneZoom&) {
+    return {.name = "panes.toggle_selected_zoom", .group = ActionGroup::kPanes};
+}
+
 ActionMetadata metadata_for(const OpenTemplatePicker&) {
     return {.name = "templates.open_picker", .group = ActionGroup::kTemplates};
 }
@@ -119,6 +159,14 @@ ActionMetadata metadata_for(const RestoreSnapshot&) {
 
 ActionMetadata metadata_for(const DeleteSnapshot&) {
     return {.name = "snapshots.delete", .group = ActionGroup::kSnapshots};
+}
+
+ActionMetadata metadata_for(const RestoreSelectedSnapshot&) {
+    return {.name = "snapshots.restore_selected", .group = ActionGroup::kSnapshots};
+}
+
+ActionMetadata metadata_for(const DeleteSelectedSnapshot&) {
+    return {.name = "snapshots.delete_selected", .group = ActionGroup::kSnapshots};
 }
 
 ActionMetadata metadata_for(const ConfirmAccepted&) {

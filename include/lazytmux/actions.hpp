@@ -65,6 +65,18 @@ struct OpenHelp {
     bool operator==(const OpenHelp&) const = default;
 };
 
+struct AttachSelectedSession {
+    bool operator==(const AttachSelectedSession&) const = default;
+};
+
+struct SwitchSelectedSession {
+    bool operator==(const SwitchSelectedSession&) const = default;
+};
+
+struct KillSelectedSession {
+    bool operator==(const KillSelectedSession&) const = default;
+};
+
 struct AttachSession {
     tmux::SessionName session;
 
@@ -96,6 +108,14 @@ struct KillSession {
     tmux::SessionName session;
 
     bool operator==(const KillSession&) const = default;
+};
+
+struct SwitchSelectedWindow {
+    bool operator==(const SwitchSelectedWindow&) const = default;
+};
+
+struct KillSelectedWindow {
+    bool operator==(const KillSelectedWindow&) const = default;
 };
 
 struct NewWindow {
@@ -181,6 +201,28 @@ struct SendKeys {
     bool operator==(const SendKeys&) const = default;
 };
 
+struct SwitchSelectedPane {
+    bool operator==(const SwitchSelectedPane&) const = default;
+};
+
+struct SplitSelectedPane {
+    tmux::SplitDirection direction{tmux::SplitDirection::kHorizontal};
+
+    bool operator==(const SplitSelectedPane&) const = default;
+};
+
+struct KillSelectedPane {
+    bool operator==(const KillSelectedPane&) const = default;
+};
+
+struct BreakSelectedPane {
+    bool operator==(const BreakSelectedPane&) const = default;
+};
+
+struct ToggleSelectedPaneZoom {
+    bool operator==(const ToggleSelectedPaneZoom&) const = default;
+};
+
 struct OpenTemplatePicker {
     bool operator==(const OpenTemplatePicker&) const = default;
 };
@@ -207,6 +249,14 @@ struct DeleteSnapshot {
     std::filesystem::path path;
 
     bool operator==(const DeleteSnapshot&) const = default;
+};
+
+struct RestoreSelectedSnapshot {
+    bool operator==(const RestoreSelectedSnapshot&) const = default;
+};
+
+struct DeleteSelectedSnapshot {
+    bool operator==(const DeleteSelectedSnapshot&) const = default;
 };
 
 struct ConfirmAccepted {
@@ -242,11 +292,16 @@ using Action = std::variant<Quit,
                             FocusPanel,
                             FocusFilter,
                             OpenHelp,
+                            AttachSelectedSession,
+                            SwitchSelectedSession,
+                            KillSelectedSession,
                             AttachSession,
                             SwitchSession,
                             NewSession,
                             RenameSession,
                             KillSession,
+                            SwitchSelectedWindow,
+                            KillSelectedWindow,
                             NewWindow,
                             RenameWindow,
                             KillWindow,
@@ -259,11 +314,18 @@ using Action = std::variant<Quit,
                             JoinPane,
                             TogglePaneZoom,
                             SendKeys,
+                            SwitchSelectedPane,
+                            SplitSelectedPane,
+                            KillSelectedPane,
+                            BreakSelectedPane,
+                            ToggleSelectedPaneZoom,
                             OpenTemplatePicker,
                             MaterializeTemplate,
                             RefreshSnapshots,
                             RestoreSnapshot,
                             DeleteSnapshot,
+                            RestoreSelectedSnapshot,
+                            DeleteSelectedSnapshot,
                             ConfirmAccepted,
                             ConfirmRejected,
                             InputSubmitted,

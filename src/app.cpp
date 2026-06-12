@@ -1,6 +1,8 @@
 #include <lazytmux/app.hpp>
 
+#include <algorithm>
 #include <expected>
+#include <filesystem>
 #include <utility>
 #include <variant>
 
@@ -96,7 +98,7 @@ bool App::handle_key(const ui::Key& key, std::int64_t now_ms) {
 
 Result<void> App::handle_action(const actions::Action& action, std::int64_t now_ms) {
     handler_.set_now_ms(now_ms);
-    return dispatch_app_action(action);
+    return dispatch_app_action(action, now_ms);
 }
 
 void App::tick(std::int64_t now_ms) {
@@ -200,7 +202,7 @@ std::optional<PanelKind> App::focused_panel_kind() const {
     return panel_kind_for(current->as_str());
 }
 
-Result<void> App::dispatch_app_action(const actions::Action& action) {
+Result<void> App::dispatch_app_action(const actions::Action& action, std::int64_t now_ms) {
     return std::visit(
         [&](const auto& concrete) -> Result<void> {
             using T = std::decay_t<decltype(concrete)>;
@@ -224,6 +226,83 @@ Result<void> App::dispatch_app_action(const actions::Action& action) {
             } else if constexpr (std::is_same_v<T, actions::OpenHelp>) {
                 open_help();
                 return {};
+            } else if constexpr (std::is_same_v<T, actions::AttachSelectedSession>) {
+                if (!state_.selected_session().has_value()) {
+                    return fail_app_action("No selected session", now_ms);
+                }
+                return dispatch_app_action(
+                    actions::AttachSession{.session = *state_.selected_session()}, now_ms);
+            } else if constexpr (std::is_same_v<T, actions::SwitchSelectedSession>) {
+                if (!state_.selected_session().has_value()) {
+                    return fail_app_action("No selected session", now_ms);
+                }
+                return dispatch_app_action(
+                    actions::SwitchSession{.target = *state_.selected_session()}, now_ms);
+            } else if constexpr (std::is_same_v<T, actions::KillSelectedSession>) {
+                if (!state_.selected_session().has_value()) {
+                    return fail_app_action("No selected session", now_ms);
+                }
+                return dispatch_app_action(
+                    actions::KillSession{.session = *state_.selected_session()}, now_ms);
+            } else if constexpr (std::is_same_v<T, actions::SwitchSelectedWindow>) {
+                if (!state_.selected_window().has_value()) {
+                    return fail_app_action("No selected window", now_ms);
+                }
+                return dispatch_app_action(
+                    actions::SwitchSession{.target = *state_.selected_window()}, now_ms);
+            } else if constexpr (std::is_same_v<T, actions::KillSelectedWindow>) {
+                if (!state_.selected_window().has_value()) {
+                    return fail_app_action("No selected window", now_ms);
+                }
+                return dispatch_app_action(actions::KillWindow{.window = *state_.selected_window()},
+                                           now_ms);
+            } else if constexpr (std::is_same_v<T, actions::SwitchSelectedPane>) {
+                if (!state_.selected_pane().has_value()) {
+                    return fail_app_action("No selected pane", now_ms);
+                }
+                return dispatch_app_action(
+                    actions::SwitchSession{.target = *state_.selected_pane()}, now_ms);
+            } else if constexpr (std::is_same_v<T, actions::SplitSelectedPane>) {
+                if (!state_.selected_pane().has_value()) {
+                    return fail_app_action("No selected pane", now_ms);
+                }
+                return dispatch_app_action(
+                    actions::SplitPane{
+                        .pane = *state_.selected_pane(),
+                        .path = selected_pane_path(),
+                        .direction = concrete.direction,
+                    },
+                    now_ms);
+            } else if constexpr (std::is_same_v<T, actions::KillSelectedPane>) {
+                if (!state_.selected_pane().has_value()) {
+                    return fail_app_action("No selected pane", now_ms);
+                }
+                return dispatch_app_action(actions::KillPane{.pane = *state_.selected_pane()},
+                                           now_ms);
+            } else if constexpr (std::is_same_v<T, actions::BreakSelectedPane>) {
+                if (!state_.selected_pane().has_value()) {
+                    return fail_app_action("No selected pane", now_ms);
+                }
+                return dispatch_app_action(actions::BreakPane{.pane = *state_.selected_pane()},
+                                           now_ms);
+            } else if constexpr (std::is_same_v<T, actions::ToggleSelectedPaneZoom>) {
+                if (!state_.selected_pane().has_value()) {
+                    return fail_app_action("No selected pane", now_ms);
+                }
+                return dispatch_app_action(actions::TogglePaneZoom{.pane = *state_.selected_pane()},
+                                           now_ms);
+            } else if constexpr (std::is_same_v<T, actions::RestoreSelectedSnapshot>) {
+                if (!snapshots_.selected_snapshot().has_value()) {
+                    return fail_app_action("No selected snapshot", now_ms);
+                }
+                return dispatch_app_action(
+                    actions::RestoreSnapshot{.path = *snapshots_.selected_snapshot()}, now_ms);
+            } else if constexpr (std::is_same_v<T, actions::DeleteSelectedSnapshot>) {
+                if (!snapshots_.selected_snapshot().has_value()) {
+                    return fail_app_action("No selected snapshot", now_ms);
+                }
+                return dispatch_app_action(
+                    actions::DeleteSnapshot{.path = *snapshots_.selected_snapshot()}, now_ms);
             } else {
                 auto result = handler_.handle(action);
                 auto effects_result = apply_handler_effects();
@@ -234,6 +313,29 @@ Result<void> App::dispatch_app_action(const actions::Action& action) {
             }
         },
         action);
+}
+
+Result<void> App::fail_app_action(std::string message, std::int64_t now_ms) {
+    push_notification(ui::NotificationRequest{
+        .text = message,
+        .severity = ui::NotificationSeverity::kError,
+        .created_ms = now_ms,
+        .ttl_ms = 6000,
+        .tag = "action-error",
+    });
+    return std::unexpected(Error{ErrorKind::kInvalidInput, std::move(message)});
+}
+
+std::filesystem::path App::selected_pane_path() const {
+    if (state_.selected_pane().has_value()) {
+        const auto it = std::ranges::find_if(state_.panes(), [&](const tmux::Pane& pane) {
+            return pane.id == *state_.selected_pane();
+        });
+        if (it != state_.panes().end() && !it->current_path.empty()) {
+            return std::filesystem::path{it->current_path};
+        }
+    }
+    return std::filesystem::current_path();
 }
 
 Result<void> App::apply_handler_effects() {

@@ -6,13 +6,26 @@
 namespace lazytmux::keybinds {
 namespace {
 
+using actions::AttachSelectedSession;
+using actions::BreakSelectedPane;
+using actions::DeleteSelectedSnapshot;
 using actions::FocusFilter;
 using actions::FocusNext;
 using actions::FocusPanel;
 using actions::FocusPrevious;
+using actions::KillSelectedPane;
+using actions::KillSelectedSession;
+using actions::KillSelectedWindow;
 using actions::OpenHelp;
+using actions::OpenTemplatePicker;
 using actions::Quit;
 using actions::Refresh;
+using actions::RestoreSelectedSnapshot;
+using actions::SplitSelectedPane;
+using actions::SwitchSelectedPane;
+using actions::SwitchSelectedSession;
+using actions::SwitchSelectedWindow;
+using actions::ToggleSelectedPaneZoom;
 using ui::Key;
 using ui::KeyChord;
 using ui::KeyCode;
@@ -32,6 +45,14 @@ BindingSpec binding(KeyScope scope,
 
 BindingSpec global(KeyChord chord, actions::Action action, std::string description) {
     return binding(KeyScope::global(), std::move(chord), std::move(action), std::move(description));
+}
+
+BindingSpec scoped(std::string scope,
+                   KeyChord chord,
+                   actions::Action action,
+                   std::string description) {
+    return binding(
+        KeyScope{std::move(scope)}, std::move(chord), std::move(action), std::move(description));
 }
 
 KeyChord single(Key key) {
@@ -215,6 +236,7 @@ std::vector<BindingSpec> default_binding_specs() {
         global(single(Key::named(KeyCode::kTab, true)), FocusPrevious{}, "focus previous panel"),
         global(single(Key::character('/')), FocusFilter{}, "focus filter"),
         global(single(Key::character('r')), Refresh{}, "refresh"),
+        global(single(Key::character('T')), OpenTemplatePicker{}, "materialize template"),
         global(single(Key::character('0')), FocusPanel{.panel_id = "main"}, "focus main panel"),
         global(single(Key::character('1')), FocusPanel{.panel_id = "status"}, "focus status panel"),
         global(single(Key::character('2')),
@@ -226,6 +248,50 @@ std::vector<BindingSpec> default_binding_specs() {
         global(single(Key::character('5')),
                FocusPanel{.panel_id = "snapshots"},
                "focus snapshots panel"),
+        scoped("sessions",
+               single(Key::named(KeyCode::kEnter)),
+               AttachSelectedSession{},
+               "attach selected session"),
+        scoped("sessions",
+               single(Key::character('s')),
+               SwitchSelectedSession{},
+               "switch to selected session"),
+        scoped("sessions",
+               single(Key::character('x')),
+               KillSelectedSession{},
+               "kill selected session"),
+        scoped("windows",
+               single(Key::named(KeyCode::kEnter)),
+               SwitchSelectedWindow{},
+               "switch to selected window"),
+        scoped(
+            "windows", single(Key::character('x')), KillSelectedWindow{}, "kill selected window"),
+        scoped("panes",
+               single(Key::named(KeyCode::kEnter)),
+               SwitchSelectedPane{},
+               "switch to selected pane"),
+        scoped("panes",
+               single(Key::character('s')),
+               SplitSelectedPane{.direction = tmux::SplitDirection::kHorizontal},
+               "split selected pane"),
+        scoped("panes",
+               single(Key::character('v')),
+               SplitSelectedPane{.direction = tmux::SplitDirection::kVertical},
+               "split selected pane vertically"),
+        scoped("panes", single(Key::character('x')), KillSelectedPane{}, "kill selected pane"),
+        scoped("panes", single(Key::character('b')), BreakSelectedPane{}, "break selected pane"),
+        scoped("panes",
+               single(Key::character('z')),
+               ToggleSelectedPaneZoom{},
+               "toggle selected pane zoom"),
+        scoped("snapshots",
+               single(Key::named(KeyCode::kEnter)),
+               RestoreSelectedSnapshot{},
+               "restore selected snapshot"),
+        scoped("snapshots",
+               single(Key::character('x')),
+               DeleteSelectedSnapshot{},
+               "delete selected snapshot"),
     };
 }
 

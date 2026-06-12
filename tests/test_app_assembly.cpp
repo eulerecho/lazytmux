@@ -160,6 +160,70 @@ TEST(AppAssemblyTest, AttachActionSetsExitRequestAndQuit) {
     EXPECT_TRUE(app.quit_requested());
 }
 
+TEST(AppAssemblyTest, PanelKeybindAttachesSelectedSession) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('2'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 110));
+
+    ASSERT_TRUE(app.exit_request().has_value());
+    EXPECT_EQ(app.exit_request()->argv,
+              (std::vector<std::string>{"tmux", "attach-session", "-t", "dev"}));
+}
+
+TEST(AppAssemblyTest, PanelKeybindSwitchesSelectedWindowAndPane) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('3'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 110));
+    ASSERT_TRUE(app.exit_request().has_value());
+    EXPECT_EQ(app.exit_request()->argv,
+              (std::vector<std::string>{"tmux", "switch-client", "-t", "@1"}));
+
+    FakeRunner pane_fake;
+    auto pane_app = make_app(pane_fake);
+    ASSERT_TRUE(pane_app.refresh_all().has_value());
+    EXPECT_TRUE(pane_app.handle_key(ui::Key::character('4'), 120));
+    EXPECT_TRUE(pane_app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 130));
+    ASSERT_TRUE(pane_app.exit_request().has_value());
+    EXPECT_EQ(pane_app.exit_request()->argv,
+              (std::vector<std::string>{"tmux", "switch-client", "-t", "%1"}));
+}
+
+TEST(AppAssemblyTest, PanelKeybindRunsSelectedPaneOperation) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('4'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::character('z'), 110));
+
+    ASSERT_FALSE(fake.status_calls.empty());
+    EXPECT_EQ(fake.status_calls.back().args,
+              (std::vector<std::string>{"resize-pane", "-Z", "-t", "%1"}));
+}
+
+TEST(AppAssemblyTest, PanelKeybindsOpenSnapshotConfirmations) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('5'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 110));
+    EXPECT_NE(render_to_string(app).find("Restore snapshot"), std::string::npos);
+
+    FakeRunner delete_fake;
+    auto delete_app = make_app(delete_fake);
+    ASSERT_TRUE(delete_app.refresh_all().has_value());
+    EXPECT_TRUE(delete_app.handle_key(ui::Key::character('5'), 120));
+    EXPECT_TRUE(delete_app.handle_key(ui::Key::character('x'), 130));
+    EXPECT_NE(render_to_string(delete_app).find("Delete snapshot"), std::string::npos);
+}
+
 TEST(AppAssemblyTest, ConfirmationOverlayAcceptsPendingKillSession) {
     FakeRunner fake;
     auto app = make_app(fake);

@@ -57,6 +57,41 @@ TEST(KeybindTest, DefaultKeymapRoutesGlobalActions) {
     EXPECT_EQ(panel->panel_id, "sessions");
 }
 
+TEST(KeybindTest, DefaultKeymapRoutesPanelActions) {
+    auto keymap = default_keymap();
+
+    EXPECT_NE(action_as<actions::AttachSelectedSession>(
+                  keymap.handle_key(scope("sessions"), ui::Key::named(ui::KeyCode::kEnter), 100)),
+              nullptr);
+    EXPECT_NE(action_as<actions::SwitchSelectedSession>(
+                  keymap.handle_key(scope("sessions"), ui::Key::character('s'), 110)),
+              nullptr);
+    EXPECT_NE(action_as<actions::KillSelectedSession>(
+                  keymap.handle_key(scope("sessions"), ui::Key::character('x'), 120)),
+              nullptr);
+    EXPECT_NE(action_as<actions::SwitchSelectedWindow>(
+                  keymap.handle_key(scope("windows"), ui::Key::named(ui::KeyCode::kEnter), 130)),
+              nullptr);
+    EXPECT_NE(action_as<actions::KillSelectedWindow>(
+                  keymap.handle_key(scope("windows"), ui::Key::character('x'), 140)),
+              nullptr);
+    EXPECT_NE(action_as<actions::SwitchSelectedPane>(
+                  keymap.handle_key(scope("panes"), ui::Key::named(ui::KeyCode::kEnter), 150)),
+              nullptr);
+    EXPECT_NE(action_as<actions::SplitSelectedPane>(
+                  keymap.handle_key(scope("panes"), ui::Key::character('s'), 160)),
+              nullptr);
+    EXPECT_NE(action_as<actions::ToggleSelectedPaneZoom>(
+                  keymap.handle_key(scope("panes"), ui::Key::character('z'), 170)),
+              nullptr);
+    EXPECT_NE(action_as<actions::RestoreSelectedSnapshot>(
+                  keymap.handle_key(scope("snapshots"), ui::Key::named(ui::KeyCode::kEnter), 180)),
+              nullptr);
+    EXPECT_NE(action_as<actions::DeleteSelectedSnapshot>(
+                  keymap.handle_key(scope("snapshots"), ui::Key::character('x'), 190)),
+              nullptr);
+}
+
 TEST(KeybindTest, DuplicateKeyInSameScopeFailsRegistration) {
     KeyMap keymap;
 

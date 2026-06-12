@@ -15,6 +15,7 @@
 #include <lazytmux/views/main.hpp>
 
 #include <cstdint>
+#include <filesystem>
 #include <ftxui/dom/elements.hpp>
 #include <memory>
 #include <optional>
@@ -61,7 +62,10 @@ private:
     [[nodiscard]] bool enter_focused_filter();
     [[nodiscard]] std::optional<PanelKind> focused_panel_kind() const;
 
-    [[nodiscard]] Result<void> dispatch_app_action(const actions::Action& action);
+    [[nodiscard]] Result<void> dispatch_app_action(const actions::Action& action,
+                                                   std::int64_t now_ms);
+    [[nodiscard]] Result<void> fail_app_action(std::string message, std::int64_t now_ms);
+    [[nodiscard]] std::filesystem::path selected_pane_path() const;
     [[nodiscard]] Result<void> apply_handler_effects();
     void open_help();
     void open_confirmation(actions::ConfirmationRequest request);
