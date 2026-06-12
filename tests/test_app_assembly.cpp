@@ -256,6 +256,38 @@ TEST(AppAssemblyTest, PanelKeybindsOpenSnapshotConfirmations) {
     EXPECT_NE(render_to_string(delete_app).find("Delete snapshot"), std::string::npos);
 }
 
+TEST(AppAssemblyTest, SnapshotRestoreCompletionIsPublishedOnTick) {
+    FakeRunner fake;
+    std::vector<std::filesystem::path> restored;
+    auto app = App{AppDependencies{
+        .tmux_runner = fake.command_runner(),
+        .run_config = {},
+        .snapshot_lister = [] -> Result<std::vector<snapshots::Snapshot>> {
+            return std::vector<snapshots::Snapshot>{
+                snapshot("/tmp/tmux_resurrect_20260503T150000.txt"),
+            };
+        },
+        .template_materializer = {},
+        .snapshot_restorer = [&](const actions::RestoreSnapshot& action) -> Result<void> {
+            restored.push_back(action.path);
+            return {};
+        },
+        .snapshot_deleter = {},
+    }};
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('5'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 110));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kArrowRight), 120));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 130));
+    app.tick(140);
+
+    ASSERT_EQ(restored.size(), 1U);
+    EXPECT_EQ(restored[0], std::filesystem::path{"/tmp/tmux_resurrect_20260503T150000.txt"});
+    EXPECT_EQ(app.state().snapshot_restore().status, SnapshotRestoreStatus::kSucceeded);
+    EXPECT_NE(render_to_string(app).find("restore: Restore complete"), std::string::npos);
+}
+
 TEST(AppAssemblyTest, ConfirmationOverlayAcceptsPendingKillSession) {
     FakeRunner fake;
     auto app = make_app(fake);

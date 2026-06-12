@@ -1,4 +1,5 @@
 #include <lazytmux/app.hpp>
+#include <lazytmux/snapshots/ops.hpp>
 
 #include <algorithm>
 #include <expected>
@@ -58,9 +59,8 @@ App::App(AppDependencies dependencies)
     if (dependencies_.template_materializer) {
         handler_.set_template_materializer(std::move(dependencies_.template_materializer));
     }
-    if (dependencies_.snapshot_restorer) {
-        handler_.set_snapshot_restorer(std::move(dependencies_.snapshot_restorer));
-    }
+    handler_.set_snapshot_restorer(
+        [this](const actions::RestoreSnapshot& action) { return start_snapshot_restore(action); });
     if (dependencies_.snapshot_deleter) {
         handler_.set_snapshot_deleter(std::move(dependencies_.snapshot_deleter));
     }
@@ -106,6 +106,7 @@ Result<void> App::handle_action(const actions::Action& action, std::int64_t now_
 
 void App::tick(std::int64_t now_ms) {
     shell_.tick(now_ms);
+    poll_snapshot_restore(now_ms);
 }
 
 ftxui::Element App::render(int width, int height) const {
@@ -351,6 +352,59 @@ std::filesystem::path App::selected_pane_path() const {
         }
     }
     return std::filesystem::current_path();
+}
+
+Result<void> App::start_snapshot_restore(const actions::RestoreSnapshot& action) {
+    if (restore_worker_.has_value()) {
+        return std::unexpected(Error{ErrorKind::kInvalidInput, "snapshot restore already running"});
+    }
+
+    state_.begin_snapshot_restore(action.path);
+    if (dependencies_.snapshot_restorer) {
+        auto result = dependencies_.snapshot_restorer(action);
+        state_.finish_snapshot_restore(result);
+        return result;
+    }
+
+    restore_worker_ = snapshots::restore_snapshot_async(action.path);
+    return {};
+}
+
+void App::poll_snapshot_restore(std::int64_t now_ms) {
+    if (restore_worker_.has_value() && restore_worker_->ready()) {
+        auto result = restore_worker_->try_take();
+        if (result.has_value()) {
+            state_.finish_snapshot_restore(std::move(*result));
+        }
+        restore_worker_.reset();
+    }
+
+    auto completion = state_.take_snapshot_restore_completion();
+    if (completion.has_value()) {
+        publish_snapshot_restore_completion(std::move(*completion), now_ms);
+    }
+}
+
+void App::publish_snapshot_restore_completion(Result<void> result, std::int64_t now_ms) {
+    if (result.has_value()) {
+        push_notification(ui::NotificationRequest{
+            .text = "Restore complete",
+            .severity = ui::NotificationSeverity::kInfo,
+            .created_ms = now_ms,
+            .ttl_ms = 3000,
+            .tag = "snapshot",
+        });
+        (void)refresh_all();
+        return;
+    }
+
+    push_notification(ui::NotificationRequest{
+        .text = std::string{result.error().message()},
+        .severity = ui::NotificationSeverity::kError,
+        .created_ms = now_ms,
+        .ttl_ms = 6000,
+        .tag = "snapshot",
+    });
 }
 
 Result<void> App::apply_handler_effects() {

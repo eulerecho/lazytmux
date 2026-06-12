@@ -9,6 +9,7 @@
 #include <lazytmux/panels/snapshots.hpp>
 #include <lazytmux/panels/status.hpp>
 #include <lazytmux/panels/windows.hpp>
+#include <lazytmux/snapshots/restore.hpp>
 #include <lazytmux/ui/app.hpp>
 #include <lazytmux/ui/popups/confirm.hpp>
 #include <lazytmux/ui/popups/help.hpp>
@@ -71,6 +72,9 @@ private:
                                                    std::int64_t now_ms);
     [[nodiscard]] Result<void> fail_app_action(std::string message, std::int64_t now_ms);
     [[nodiscard]] std::filesystem::path selected_pane_path() const;
+    [[nodiscard]] Result<void> start_snapshot_restore(const actions::RestoreSnapshot& action);
+    void poll_snapshot_restore(std::int64_t now_ms);
+    void publish_snapshot_restore_completion(Result<void> result, std::int64_t now_ms);
     [[nodiscard]] Result<void> apply_handler_effects();
     void open_help();
     void open_template_input();
@@ -97,6 +101,7 @@ private:
     std::unique_ptr<ui::popups::HelpPopup> help_popup_;
     std::unique_ptr<ui::popups::InputPopup> input_popup_;
     std::unique_ptr<ui::popups::ConfirmPopup> confirm_popup_;
+    std::optional<snapshots::RestoreWorker> restore_worker_;
     std::optional<actions::ConfirmationRequest> confirmation_request_;
     std::optional<InputKind> input_kind_;
     std::optional<actions::ExitRequest> exit_request_;

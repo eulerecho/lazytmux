@@ -93,20 +93,18 @@ Dependencies default_dependencies(const tmux::SocketSelection& socket) {
     run_config.socket = socket;
 
     return Dependencies{
-        .app = AppDependencies{
-            .tmux_runner = runner,
-            .run_config = run_config,
-            .snapshot_lister = snapshots::list_snapshots,
-            .template_materializer = make_template_materializer(runner, run_config),
-            .snapshot_restorer =
-                [](const actions::RestoreSnapshot& action) {
-                    return snapshots::restore_snapshot(action.path);
-                },
-            .snapshot_deleter =
-                [](const actions::DeleteSnapshot& action) {
-                    return snapshots::delete_snapshot(action.path);
-                },
-        },
+        .app =
+            AppDependencies{
+                .tmux_runner = runner,
+                .run_config = run_config,
+                .snapshot_lister = snapshots::list_snapshots,
+                .template_materializer = make_template_materializer(runner, run_config),
+                .snapshot_restorer = {},
+                .snapshot_deleter =
+                    [](const actions::DeleteSnapshot& action) {
+                        return snapshots::delete_snapshot(action.path);
+                    },
+            },
         .replace_process =
             [](std::span<const std::string> argv) { return exec::replace_process(argv); },
         .loop = run_interactive_loop,
