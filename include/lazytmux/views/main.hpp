@@ -28,6 +28,7 @@ public:
 
     [[nodiscard]] Result<void> refresh();
     [[nodiscard]] ftxui::Element render(bool focused) const;
+    [[nodiscard]] ftxui::Element render_body() const;
     [[nodiscard]] std::uint32_t capture_count() const noexcept;
 
 private:

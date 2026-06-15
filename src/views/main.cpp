@@ -62,8 +62,18 @@ ftxui::Element MainView::render(bool focused) const {
     return ftxui::vbox({
         lazytmux::ui::render_panel_title("Pane Capture", focused),
         ftxui::separator(),
+        render_body() | ftxui::flex,
+    });
+}
+
+ftxui::Element MainView::render_body() const {
+    const auto* error = state_->refresh_error(kPanel);
+    if (error == nullptr) {
+        return render_content();
+    }
+    return ftxui::vbox({
         render_content() | ftxui::flex,
-        lazytmux::ui::render_footer("", state_->refresh_error(kPanel)),
+        lazytmux::ui::render_footer("", error),
     });
 }
 

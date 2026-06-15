@@ -105,6 +105,13 @@ std::optional<ui::Action> SnapshotsPanel::handle_key(const ui::Key& key) {
 }
 
 ftxui::Element SnapshotsPanel::render(bool focused) const {
+    return ftxui::vbox({
+        ui::render_panel_title("Snapshots", focused),
+        render_body(focused) | ftxui::flex,
+    });
+}
+
+ftxui::Element SnapshotsPanel::render_body(bool focused) const {
     const auto visible = visible_snapshots();
     std::vector<ftxui::Element> rows;
 
@@ -132,14 +139,16 @@ ftxui::Element SnapshotsPanel::render(bool focused) const {
     }
 
     std::vector<ftxui::Element> elements;
-    elements.push_back(ui::render_panel_title("Snapshots", focused));
     if (state_->filter(kPanel).is_active() || !state_->filter(kPanel).buffer().empty()) {
         elements.push_back(ftxui::text("filter: " + std::string{state_->filter(kPanel).buffer()}) |
                            ftxui::dim);
     }
     elements.push_back(ftxui::separator());
     elements.push_back(ftxui::vbox(std::move(rows)) | ftxui::flex);
-    elements.push_back(render_footer());
+    if (state_->refresh_error(kPanel) != nullptr ||
+        state_->snapshot_restore().status != SnapshotRestoreStatus::kIdle) {
+        elements.push_back(render_footer());
+    }
     return ftxui::vbox(std::move(elements));
 }
 

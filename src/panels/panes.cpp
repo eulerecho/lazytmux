@@ -82,6 +82,13 @@ std::optional<ui::Action> PanesPanel::handle_key(const ui::Key& key) {
 }
 
 ftxui::Element PanesPanel::render(bool focused) const {
+    return ftxui::vbox({
+        ui::render_panel_title("Panes", focused),
+        render_body(focused) | ftxui::flex,
+    });
+}
+
+ftxui::Element PanesPanel::render_body(bool focused) const {
     const auto visible = visible_panes();
     std::vector<ftxui::Element> rows;
 
@@ -112,14 +119,15 @@ ftxui::Element PanesPanel::render(bool focused) const {
     }
 
     std::vector<ftxui::Element> elements;
-    elements.push_back(ui::render_panel_title("Panes", focused));
     if (state_->filter(kPanel).is_active() || !state_->filter(kPanel).buffer().empty()) {
         elements.push_back(ftxui::text("filter: " + std::string{state_->filter(kPanel).buffer()}) |
                            ftxui::dim);
     }
     elements.push_back(ftxui::separator());
     elements.push_back(ftxui::vbox(std::move(rows)) | ftxui::flex);
-    elements.push_back(ui::render_footer("", state_->refresh_error(kPanel)));
+    if (const auto* error = state_->refresh_error(kPanel); error != nullptr) {
+        elements.push_back(ui::render_footer("", error));
+    }
     return ftxui::vbox(std::move(elements));
 }
 

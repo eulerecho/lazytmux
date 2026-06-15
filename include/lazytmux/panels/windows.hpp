@@ -25,6 +25,7 @@ public:
     [[nodiscard]] Result<void> refresh();
     [[nodiscard]] std::optional<ui::Action> handle_key(const ui::Key& key);
     [[nodiscard]] ftxui::Element render(bool focused) const;
+    [[nodiscard]] ftxui::Element render_body(bool focused) const;
     [[nodiscard]] std::vector<ui::FilteredItem<tmux::Window>> visible_windows() const;
 
 private:

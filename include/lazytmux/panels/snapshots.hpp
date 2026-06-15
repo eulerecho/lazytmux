@@ -27,6 +27,7 @@ public:
     [[nodiscard]] Result<void> refresh();
     [[nodiscard]] std::optional<ui::Action> handle_key(const ui::Key& key);
     [[nodiscard]] ftxui::Element render(bool focused) const;
+    [[nodiscard]] ftxui::Element render_body(bool focused) const;
     [[nodiscard]] std::vector<ui::FilteredItem<snapshots::Snapshot>> visible_snapshots() const;
     [[nodiscard]] const std::optional<std::filesystem::path>& selected_snapshot() const noexcept;
 
