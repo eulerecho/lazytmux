@@ -4,8 +4,12 @@
 #include <algorithm>
 #include <expected>
 #include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace lazytmux {
 namespace {
@@ -37,6 +41,86 @@ Result<void> remember_first_error(std::optional<Error>& first_error, Result<void
         first_error = std::move(result).error();
     }
     return {};
+}
+
+ftxui::Element render_status_summary(const AppState& state) {
+    std::string target = "<no session>";
+    if (state.selected_session().has_value()) {
+        target = std::string{state.selected_session()->as_str()};
+    } else if (!state.sessions().empty()) {
+        target = std::string{state.sessions().front().name.as_str()};
+    }
+
+    std::vector<ftxui::Element> rows;
+    rows.push_back(ftxui::text("lazytmux -> " + target));
+    if (state.server_info().has_value()) {
+        rows.push_back(
+            ftxui::text("sessions: " + std::to_string(state.server_info()->session_count)) |
+            ftxui::dim);
+    }
+    return ftxui::vbox(std::move(rows));
+}
+
+ui::PanelLayoutRenderer lazygit_panel_layout() {
+    return [](std::vector<ui::RenderedPanel> panels) {
+        auto take = [&](std::string_view id) -> ftxui::Element {
+            const auto it = std::ranges::find_if(
+                panels, [&](const ui::RenderedPanel& panel) { return panel.id.as_str() == id; });
+            if (it == panels.end()) {
+                return ftxui::text("");
+            }
+            return std::move(it->element);
+        };
+
+        auto focused = [&](std::string_view id) {
+            const auto it = std::ranges::find_if(
+                panels, [&](const ui::RenderedPanel& panel) { return panel.id.as_str() == id; });
+            return it != panels.end() && it->focused;
+        };
+
+        auto windowed = [&](std::string_view title, std::string_view id) {
+            const bool is_focused = focused(id);
+            auto title_element = ftxui::text(std::string{title});
+            auto border_color = std::optional<ftxui::Color>{};
+            if (is_focused) {
+                title_element = title_element | ftxui::color(ftxui::Color::GreenLight);
+                border_color = ftxui::Color::GreenLight;
+            }
+            return ui::render_titled_border(
+                std::move(title_element), take(id) | ftxui::flex, border_color);
+        };
+
+        auto footer = ftxui::hbox({
+                          ftxui::text("Focus: tab/0-5"),
+                          ftxui::text(" | "),
+                          ftxui::text("Filter: f"),
+                          ftxui::text(" | "),
+                          ftxui::text("Select: up/down"),
+                          ftxui::text(" | "),
+                          ftxui::text("Quit: q"),
+                          ftxui::text(" | "),
+                          ftxui::text("Keybindings: ?"),
+                      }) |
+                      ftxui::color(ftxui::Color::Cyan);
+
+        auto sidebar =
+            ftxui::vbox({
+                windowed("[1]-Status", "status") | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 4),
+                windowed("[2]-Sessions", "sessions") | ftxui::flex,
+                windowed("[3]-Windows", "windows") | ftxui::flex,
+                windowed("[4]-Panes", "panes") | ftxui::flex,
+                windowed("[5]-Snapshots", "snapshots") | ftxui::flex,
+            }) |
+            ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 44);
+
+        return ftxui::vbox({
+            ftxui::hbox({
+                std::move(sidebar),
+                windowed("[0]-Pane Capture", "main") | ftxui::flex,
+            }) | ftxui::flex,
+            std::move(footer),
+        });
+    };
 }
 
 }  // namespace
@@ -156,30 +240,38 @@ bool App::quit_requested() const noexcept {
     return quit_requested_ || shell_.quit_requested();
 }
 
-template <typename Panel>
-void App::register_panel(std::string id, Panel& panel) {
-    shell_.register_panel(ui::PanelSpec{
-        .id = ui::PanelId{std::move(id)},
-        .render = [&panel](bool focused) { return panel.render(focused); },
-        .handle_key = [&panel](const ui::Key& key) { return panel.handle_key(key); },
-    });
-}
-
 void App::register_panels() {
-    register_panel("status", status_);
-    register_panel("sessions", sessions_);
-    register_panel("windows", windows_);
-    register_panel("panes", panes_);
-    register_panel("snapshots", snapshots_);
-    shell_.register_panel(main_panel_spec());
-}
-
-ui::PanelSpec App::main_panel_spec() {
-    return ui::PanelSpec{
+    shell_.register_panel(ui::PanelSpec{
+        .id = ui::PanelId{"status"},
+        .render = [this](bool) { return render_status_summary(state_); },
+        .handle_key = [this](const ui::Key& key) { return status_.handle_key(key); },
+    });
+    shell_.register_panel(ui::PanelSpec{
+        .id = ui::PanelId{"sessions"},
+        .render = [this](bool focused) { return sessions_.render_body(focused); },
+        .handle_key = [this](const ui::Key& key) { return sessions_.handle_key(key); },
+    });
+    shell_.register_panel(ui::PanelSpec{
+        .id = ui::PanelId{"windows"},
+        .render = [this](bool focused) { return windows_.render_body(focused); },
+        .handle_key = [this](const ui::Key& key) { return windows_.handle_key(key); },
+    });
+    shell_.register_panel(ui::PanelSpec{
+        .id = ui::PanelId{"panes"},
+        .render = [this](bool focused) { return panes_.render_body(focused); },
+        .handle_key = [this](const ui::Key& key) { return panes_.handle_key(key); },
+    });
+    shell_.register_panel(ui::PanelSpec{
+        .id = ui::PanelId{"snapshots"},
+        .render = [this](bool focused) { return snapshots_.render_body(focused); },
+        .handle_key = [this](const ui::Key& key) { return snapshots_.handle_key(key); },
+    });
+    shell_.register_panel(ui::PanelSpec{
         .id = ui::PanelId{"main"},
-        .render = [this](bool focused) { return main_view_.render(focused); },
+        .render = [this](bool) { return main_view_.render_body(); },
         .handle_key = [](const ui::Key&) -> std::optional<ui::Action> { return std::nullopt; },
-    };
+    });
+    shell_.set_panel_layout(lazygit_panel_layout());
 }
 
 ui::KeyScope App::active_scope() const {

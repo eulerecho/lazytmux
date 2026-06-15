@@ -63,11 +63,7 @@ private:
         kTemplateName,
     };
 
-    template <typename Panel>
-    void register_panel(std::string id, Panel& panel);
-
     void register_panels();
-    [[nodiscard]] ui::PanelSpec main_panel_spec();
     [[nodiscard]] ui::KeyScope active_scope() const;
     [[nodiscard]] bool enter_focused_filter();
     [[nodiscard]] std::optional<PanelKind> focused_panel_kind() const;

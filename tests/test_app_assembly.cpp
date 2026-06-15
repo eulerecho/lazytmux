@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -83,6 +84,26 @@ std::string render_to_string(const App& app, int width = 100, int height = 30) {
     return screen.ToString();
 }
 
+std::optional<std::size_t> first_column_of(std::string_view rendered, std::string_view needle) {
+    std::size_t line_start = 0;
+    while (line_start <= rendered.size()) {
+        const auto line_end = rendered.find('\n', line_start);
+        const auto line =
+            rendered.substr(line_start,
+                            line_end == std::string_view::npos ? rendered.size() - line_start
+                                                               : line_end - line_start);
+        const auto column = line.find(needle);
+        if (column != std::string_view::npos) {
+            return column;
+        }
+        if (line_end == std::string_view::npos) {
+            break;
+        }
+        line_start = line_end + 1;
+    }
+    return std::nullopt;
+}
+
 App make_app(FakeRunner& fake) {
     return App{AppDependencies{
         .tmux_runner = fake.command_runner(),
@@ -113,6 +134,26 @@ TEST(AppAssemblyTest, RefreshAllPopulatesAndRendersPanels) {
     EXPECT_NE(rendered.find("Panes"), std::string::npos);
     EXPECT_NE(rendered.find("Snapshots"), std::string::npos);
     EXPECT_NE(rendered.find("ready"), std::string::npos);
+}
+
+TEST(AppAssemblyTest, UsesLazygitPanelLayout) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+
+    ASSERT_TRUE(app.refresh_all().has_value());
+    const auto rendered = render_to_string(app, 160, 40);
+
+    EXPECT_NE(rendered.find("[1]-Status"), std::string::npos);
+    EXPECT_NE(rendered.find("[2]-Sessions"), std::string::npos);
+    EXPECT_NE(rendered.find("[0]-Pane Capture"), std::string::npos);
+    EXPECT_NE(rendered.find("Focus: tab/0-5"), std::string::npos);
+
+    const auto sessions_column = first_column_of(rendered, "[2]-Sessions");
+    const auto capture_column = first_column_of(rendered, "[0]-Pane Capture");
+    ASSERT_TRUE(sessions_column.has_value());
+    ASSERT_TRUE(capture_column.has_value());
+    EXPECT_LT(*sessions_column, 5U);
+    EXPECT_GT(*capture_column, 44U);
 }
 
 TEST(AppAssemblyTest, DefaultKeymapFocusesPanelsAndFilter) {
