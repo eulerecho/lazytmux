@@ -43,6 +43,9 @@ Result<void> remember_first_error(std::optional<Error>& first_error, Result<void
     return {};
 }
 
+constexpr int kStatusPanelHeight = 4;
+constexpr int kSidebarListPanelHeight = 6;
+
 ftxui::Element render_status_summary(const AppState& state) {
     std::string target = "<no session>";
     if (state.selected_session().has_value()) {
@@ -103,15 +106,18 @@ ui::PanelLayoutRenderer lazygit_panel_layout() {
                       }) |
                       ftxui::color(ftxui::Color::Cyan);
 
-        auto sidebar =
-            ftxui::vbox({
-                windowed("[1]-Status", "status") | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 4),
-                windowed("[2]-Sessions", "sessions") | ftxui::flex,
-                windowed("[3]-Windows", "windows") | ftxui::flex,
-                windowed("[4]-Panes", "panes") | ftxui::flex,
-                windowed("[5]-Snapshots", "snapshots") | ftxui::flex,
-            }) |
-            ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 44);
+        auto sidebar = ftxui::vbox({
+                           windowed("[1]-Status", "status") |
+                               ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, kStatusPanelHeight),
+                           windowed("[2]-Sessions", "sessions") |
+                               ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, kSidebarListPanelHeight),
+                           windowed("[3]-Windows", "windows") |
+                               ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, kSidebarListPanelHeight),
+                           windowed("[4]-Panes", "panes") |
+                               ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, kSidebarListPanelHeight),
+                           windowed("[5]-Snapshots", "snapshots") | ftxui::flex,
+                       }) |
+                       ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 44);
 
         return ftxui::vbox({
             ftxui::hbox({

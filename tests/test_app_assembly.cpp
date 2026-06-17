@@ -77,6 +77,16 @@ snapshots::Snapshot snapshot(std::filesystem::path path) {
     };
 }
 
+std::vector<snapshots::Snapshot> many_snapshots() {
+    std::vector<snapshots::Snapshot> snapshots;
+    snapshots.reserve(32);
+    for (int index = 0; index < 32; ++index) {
+        snapshots.push_back(
+            snapshot("/tmp/tmux_resurrect_20260503T1500" + std::to_string(index) + ".txt"));
+    }
+    return snapshots;
+}
+
 std::string render_to_string(const App& app, int width = 100, int height = 30) {
     auto screen =
         ftxui::Screen::Create(ftxui::Dimension::Fixed(width), ftxui::Dimension::Fixed(height));
@@ -154,6 +164,29 @@ TEST(AppAssemblyTest, UsesLazygitPanelLayout) {
     ASSERT_TRUE(capture_column.has_value());
     EXPECT_LT(*sessions_column, 5U);
     EXPECT_GT(*capture_column, 44U);
+}
+
+TEST(AppAssemblyTest, SidebarPanelsStayVisibleWithManySnapshots) {
+    FakeRunner fake;
+    auto app = App{AppDependencies{
+        .tmux_runner = fake.command_runner(),
+        .run_config = {},
+        .snapshot_lister = [] -> Result<std::vector<snapshots::Snapshot>> {
+            return many_snapshots();
+        },
+        .template_materializer = {},
+        .snapshot_restorer = {},
+        .snapshot_deleter = {},
+        .session_visit_recorder = {},
+    }};
+
+    ASSERT_TRUE(app.refresh_all().has_value());
+    const auto rendered = render_to_string(app, 160, 40);
+
+    EXPECT_NE(rendered.find("[2]-Sessions"), std::string::npos);
+    EXPECT_NE(rendered.find("[3]-Windows"), std::string::npos);
+    EXPECT_NE(rendered.find("[4]-Panes"), std::string::npos);
+    EXPECT_NE(rendered.find("[5]-Snapshots"), std::string::npos);
 }
 
 TEST(AppAssemblyTest, DefaultKeymapFocusesPanelsAndFilter) {
