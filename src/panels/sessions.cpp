@@ -129,7 +129,6 @@ ftxui::Element SessionsPanel::render_body(bool focused) const {
         elements.push_back(ftxui::text("filter: " + std::string{state_->filter(kPanel).buffer()}) |
                            ftxui::dim);
     }
-    elements.push_back(ftxui::separator());
     elements.push_back(ui::render_scrollable_rows(std::move(rows)));
     if (const auto* error = state_->refresh_error(kPanel); error != nullptr) {
         elements.push_back(ui::render_footer("", error));

@@ -146,7 +146,6 @@ ftxui::Element SnapshotsPanel::render_body(bool focused) const {
         elements.push_back(ftxui::text("filter: " + std::string{state_->filter(kPanel).buffer()}) |
                            ftxui::dim);
     }
-    elements.push_back(ftxui::separator());
     elements.push_back(ui::render_scrollable_rows(std::move(rows)));
     if (state_->refresh_error(kPanel) != nullptr ||
         state_->snapshot_restore().status != SnapshotRestoreStatus::kIdle) {
