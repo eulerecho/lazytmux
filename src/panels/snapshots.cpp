@@ -132,7 +132,10 @@ ftxui::Element SnapshotsPanel::render_body(bool focused) const {
                     ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, 36),
             });
             if (selected && focused) {
-                line = line | ftxui::inverted;
+                line = std::move(line) | ftxui::inverted;
+            }
+            if (selected) {
+                line = std::move(line) | ftxui::focus;
             }
             rows.push_back(std::move(line));
         }
@@ -144,7 +147,7 @@ ftxui::Element SnapshotsPanel::render_body(bool focused) const {
                            ftxui::dim);
     }
     elements.push_back(ftxui::separator());
-    elements.push_back(ftxui::vbox(std::move(rows)) | ftxui::flex);
+    elements.push_back(ui::render_scrollable_rows(std::move(rows)));
     if (state_->refresh_error(kPanel) != nullptr ||
         state_->snapshot_restore().status != SnapshotRestoreStatus::kIdle) {
         elements.push_back(render_footer());

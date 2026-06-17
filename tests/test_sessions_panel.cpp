@@ -150,6 +150,25 @@ TEST(SessionsPanelTest, NavigationUpdatesSharedSelectedSession) {
     EXPECT_EQ(state.selected_session()->as_str(), "ops");
 }
 
+TEST(SessionsPanelTest, RenderScrollsSelectedSessionIntoView) {
+    AppState state;
+    std::vector<tmux::Session> sessions;
+    sessions.reserve(24);
+    for (int index = 0; index < 24; ++index) {
+        sessions.push_back(
+            session("session" + std::to_string(index), "$" + std::to_string(index + 1)));
+    }
+    state.replace_sessions(std::move(sessions));
+    SessionsPanel panel{state};
+
+    for (int index = 0; index < 15; ++index) {
+        (void)panel.handle_key(ui::Key::named(ui::KeyCode::kArrowDown));
+    }
+    const auto rendered = render_to_string(panel.render_body(true), 80, 6);
+
+    EXPECT_NE(rendered.find("session15"), std::string::npos);
+}
+
 TEST(SessionsPanelTest, RenderSmokeHandlesEmptyStateAtMinimumSize) {
     AppState state;
     SessionsPanel panel{state};

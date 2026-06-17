@@ -122,5 +122,25 @@ TEST(SnapshotsPanelTest, NavigationUpdatesLocalSelection) {
     EXPECT_EQ(panel.selected_snapshot()->filename(), "old.txt");
 }
 
+TEST(SnapshotsPanelTest, RenderScrollsSelectedSnapshotIntoView) {
+    AppState state;
+    std::vector<snapshots::Snapshot> snapshots;
+    snapshots.reserve(32);
+    for (int index = 0; index < 32; ++index) {
+        snapshots.push_back(snapshot(
+            "/tmp/snapshot" + std::to_string(index) + ".txt", ts(3), {"dev"}, {{"dev", "editor"}}));
+    }
+    state.replace_snapshots(std::move(snapshots));
+    SnapshotsPanel panel{state};
+
+    for (int index = 0; index < 20; ++index) {
+        (void)panel.handle_key(ui::Key::named(ui::KeyCode::kArrowDown));
+    }
+    const auto rendered = render_to_string(panel.render_body(true), 80, 6);
+
+    EXPECT_NE(rendered.find("snapshot20.txt"), std::string::npos);
+    EXPECT_EQ(rendered.find("snapshot0.txt"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace lazytmux::panels

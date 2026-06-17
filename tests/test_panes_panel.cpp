@@ -113,6 +113,27 @@ TEST(PanesPanelTest, NavigationUpdatesSharedSelectedPane) {
     EXPECT_EQ(state.selected_pane()->as_str(), "%2");
 }
 
+TEST(PanesPanelTest, RenderScrollsSelectedPaneIntoView) {
+    AppState state;
+    state.replace_windows({window("@1")});
+    std::vector<tmux::Pane> panes;
+    panes.reserve(24);
+    for (int index = 0; index < 24; ++index) {
+        panes.push_back(pane("%" + std::to_string(index + 1),
+                             "cmd" + std::to_string(index),
+                             "/path" + std::to_string(index)));
+    }
+    state.replace_panes(std::move(panes));
+    PanesPanel panel{state};
+
+    for (int index = 0; index < 15; ++index) {
+        (void)panel.handle_key(ui::Key::named(ui::KeyCode::kArrowDown));
+    }
+    const auto rendered = render_to_string(panel.render_body(true), 80, 6);
+
+    EXPECT_NE(rendered.find("cmd15"), std::string::npos);
+}
+
 TEST(PanesPanelTest, CommandPathAndActiveMarkerRender) {
     AppState state;
     state.replace_windows({window("@1")});

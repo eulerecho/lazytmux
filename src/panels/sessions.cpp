@@ -115,7 +115,10 @@ ftxui::Element SessionsPanel::render_body(bool focused) const {
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 6),
             });
             if (selected && focused) {
-                line = line | ftxui::inverted;
+                line = std::move(line) | ftxui::inverted;
+            }
+            if (selected) {
+                line = std::move(line) | ftxui::focus;
             }
             rows.push_back(std::move(line));
         }
@@ -127,7 +130,7 @@ ftxui::Element SessionsPanel::render_body(bool focused) const {
                            ftxui::dim);
     }
     elements.push_back(ftxui::separator());
-    elements.push_back(ftxui::vbox(std::move(rows)) | ftxui::flex);
+    elements.push_back(ui::render_scrollable_rows(std::move(rows)));
     if (const auto* error = state_->refresh_error(kPanel); error != nullptr) {
         elements.push_back(ui::render_footer("", error));
     }

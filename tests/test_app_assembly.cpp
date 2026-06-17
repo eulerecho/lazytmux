@@ -1,5 +1,6 @@
 #include <lazytmux/app.hpp>
 
+#include <algorithm>
 #include <ftxui/screen/screen.hpp>
 #include <gtest/gtest.h>
 #include <optional>
@@ -87,10 +88,15 @@ std::vector<snapshots::Snapshot> many_snapshots() {
     return snapshots;
 }
 
-std::string render_to_string(const App& app, int width = 100, int height = 30) {
+ftxui::Screen render_to_screen(const App& app, int width = 100, int height = 30) {
     auto screen =
         ftxui::Screen::Create(ftxui::Dimension::Fixed(width), ftxui::Dimension::Fixed(height));
     ftxui::Render(screen, app.render(width, height));
+    return screen;
+}
+
+std::string render_to_string(const App& app, int width = 100, int height = 30) {
+    auto screen = render_to_screen(app, width, height);
     return screen.ToString();
 }
 
@@ -112,6 +118,17 @@ std::optional<std::size_t> first_column_of(std::string_view rendered, std::strin
         line_start = line_end + 1;
     }
     return std::nullopt;
+}
+
+bool has_inverted_pixel(const ftxui::Screen& screen, int max_x) {
+    for (int y = 0; y < screen.dimy(); ++y) {
+        for (int x = 0; x < std::min(screen.dimx(), max_x); ++x) {
+            if (screen.PixelAt(x, y).inverted) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 App make_app(FakeRunner& fake) {
@@ -187,6 +204,30 @@ TEST(AppAssemblyTest, SidebarPanelsStayVisibleWithManySnapshots) {
     EXPECT_NE(rendered.find("[3]-Windows"), std::string::npos);
     EXPECT_NE(rendered.find("[4]-Panes"), std::string::npos);
     EXPECT_NE(rendered.find("[5]-Snapshots"), std::string::npos);
+}
+
+TEST(AppAssemblyTest, SnapshotSelectionScrollsInSidebar) {
+    FakeRunner fake;
+    auto app = App{AppDependencies{
+        .tmux_runner = fake.command_runner(),
+        .run_config = {},
+        .snapshot_lister = [] -> Result<std::vector<snapshots::Snapshot>> {
+            return many_snapshots();
+        },
+        .template_materializer = {},
+        .snapshot_restorer = {},
+        .snapshot_deleter = {},
+        .session_visit_recorder = {},
+    }};
+
+    ASSERT_TRUE(app.refresh_all().has_value());
+    EXPECT_TRUE(app.handle_key(ui::Key::character('5'), 100));
+    for (int index = 0; index < 20; ++index) {
+        (void)app.handle_key(ui::Key::named(ui::KeyCode::kArrowDown), 110 + index);
+    }
+    const auto screen = render_to_screen(app, 160, 40);
+
+    EXPECT_TRUE(has_inverted_pixel(screen, 44));
 }
 
 TEST(AppAssemblyTest, DefaultKeymapFocusesPanelsAndFilter) {

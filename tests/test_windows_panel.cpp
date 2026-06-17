@@ -113,6 +113,26 @@ TEST(WindowsPanelTest, NavigationUpdatesSharedSelectedWindow) {
     EXPECT_EQ(state.selected_window()->as_str(), "@2");
 }
 
+TEST(WindowsPanelTest, RenderScrollsSelectedWindowIntoView) {
+    AppState state;
+    state.replace_sessions({session("dev")});
+    std::vector<tmux::Window> windows;
+    windows.reserve(24);
+    for (int index = 0; index < 24; ++index) {
+        windows.push_back(
+            window("@" + std::to_string(index + 1), "window" + std::to_string(index)));
+    }
+    state.replace_windows(std::move(windows));
+    WindowsPanel panel{state};
+
+    for (int index = 0; index < 15; ++index) {
+        (void)panel.handle_key(ui::Key::named(ui::KeyCode::kArrowDown));
+    }
+    const auto rendered = render_to_string(panel.render_body(true), 80, 6);
+
+    EXPECT_NE(rendered.find("window15"), std::string::npos);
+}
+
 TEST(WindowsPanelTest, ActiveMarkerRenders) {
     AppState state;
     state.replace_sessions({session("dev")});

@@ -158,6 +158,7 @@ template <typename TItem, typename TLabel>
 
 [[nodiscard]] ftxui::Element render_footer(std::string_view fallback, const Error* error);
 [[nodiscard]] ftxui::Element render_panel_title(std::string_view title, bool focused);
+[[nodiscard]] ftxui::Element render_scrollable_rows(ftxui::Elements rows);
 [[nodiscard]] ftxui::Element render_titled_border(
     ftxui::Element title,
     ftxui::Element content,
