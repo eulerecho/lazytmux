@@ -56,6 +56,16 @@ bool is_inside_tmux() {
     return false;
 }
 
+std::optional<tmux::PaneId> current_pane_from_environment() {
+    if (const char* pane = std::getenv("TMUX_PANE"); pane != nullptr) {
+        auto parsed = tmux::PaneId::make(pane);
+        if (parsed.has_value()) {
+            return *parsed;
+        }
+    }
+    return std::nullopt;
+}
+
 Result<void> run_interactive_loop(App& app) {
     auto screen = ftxui::ScreenInteractive::Fullscreen();
     auto component = ftxui::Renderer([&] {
@@ -142,6 +152,7 @@ Dependencies default_dependencies(const tmux::SocketSelection& socket) {
                 return frecency::record_session_visit(*path, session, now_unix_seconds());
             },
             .inside_tmux = is_inside_tmux(),
+            .current_pane = current_pane_from_environment(),
         },
         .replace_process =
             [](std::span<const std::string> argv) { return exec::replace_process(argv); },

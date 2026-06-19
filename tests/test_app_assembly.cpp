@@ -157,6 +157,7 @@ App make_app(FakeRunner& fake) {
         .snapshot_restorer = {},
         .snapshot_deleter = {},
         .session_visit_recorder = {},
+        .current_pane = {},
     }};
 }
 
@@ -208,6 +209,7 @@ TEST(AppAssemblyTest, SidebarPanelsStayVisibleWithManySnapshots) {
         .snapshot_restorer = {},
         .snapshot_deleter = {},
         .session_visit_recorder = {},
+        .current_pane = {},
     }};
 
     ASSERT_TRUE(app.refresh_all().has_value());
@@ -231,6 +233,7 @@ TEST(AppAssemblyTest, SnapshotSelectionScrollsInSidebar) {
         .snapshot_restorer = {},
         .snapshot_deleter = {},
         .session_visit_recorder = {},
+        .current_pane = {},
     }};
 
     ASSERT_TRUE(app.refresh_all().has_value());
@@ -312,6 +315,7 @@ TEST(AppAssemblyTest, TemplateKeyOpensInputAndMaterializesSubmittedTemplate) {
         .snapshot_restorer = {},
         .snapshot_deleter = {},
         .session_visit_recorder = {},
+        .current_pane = {},
     }};
     ASSERT_TRUE(app.refresh_all().has_value());
 
@@ -377,6 +381,7 @@ TEST(AppAssemblyTest, PanelKeybindSwitchesSelectedSessionWhenInsideTmux) {
         .snapshot_deleter = {},
         .session_visit_recorder = {},
         .inside_tmux = true,
+        .current_pane = {},
     }};
     ASSERT_TRUE(app.refresh_all().has_value());
 
@@ -425,6 +430,7 @@ TEST(AppAssemblyTest, ExitActionsRecordSessionVisit) {
             visits.emplace_back(session.as_str());
             return {};
         },
+        .current_pane = {},
     }};
     ASSERT_TRUE(app.refresh_all().has_value());
 
@@ -482,6 +488,7 @@ TEST(AppAssemblyTest, SnapshotRestoreCompletionIsPublishedOnTick) {
         },
         .snapshot_deleter = {},
         .session_visit_recorder = {},
+        .current_pane = {},
     }};
     ASSERT_TRUE(app.refresh_all().has_value());
 

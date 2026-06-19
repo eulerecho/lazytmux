@@ -103,6 +103,25 @@ TEST(MainViewTest, CacheInvalidatesWhenRefreshTokenChanges) {
     EXPECT_EQ(view.capture_count(), 2U);
 }
 
+TEST(MainViewTest, CurrentPaneDoesNotCaptureItself) {
+    AppState state;
+    state.replace_panes({pane("%1")});
+    FakeRunner fake;
+    MainView view{state,
+                  fake.command_runner(),
+                  {},
+                  MainViewConfig{
+                      .current_pane = tmux::PaneId::from_validated("%1"),
+                  }};
+
+    ASSERT_TRUE(view.refresh().has_value());
+
+    EXPECT_TRUE(fake.calls.empty());
+    EXPECT_EQ(view.capture_count(), 0U);
+    const auto rendered = render_to_string(view.render(true));
+    EXPECT_NE(rendered.find("Current lazytmux pane"), std::string::npos);
+}
+
 TEST(MainViewTest, CaptureErrorPreservesPreviousContent) {
     AppState state;
     state.replace_panes({pane("%1")});
@@ -127,7 +146,10 @@ TEST(MainViewTest, LargeCapturedOutputReportsBoundedOutputError) {
     state.replace_panes({pane("%1")});
     FakeRunner fake;
     fake.outputs.push_back(std::string(20, 'x'));
-    MainView view{state, fake.command_runner(), {}, MainViewConfig{.max_capture_bytes = 8}};
+    MainView view{state,
+                  fake.command_runner(),
+                  {},
+                  MainViewConfig{.max_capture_bytes = 8, .current_pane = {}}};
 
     auto result = view.refresh();
 

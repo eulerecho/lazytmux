@@ -28,6 +28,11 @@ Result<void> MainView::refresh() {
         state_->clear_refresh_error(kPanel);
         return {};
     }
+    if (selected_is_current_pane()) {
+        cache_.reset();
+        state_->clear_refresh_error(kPanel);
+        return {};
+    }
     if (cache_valid()) {
         return {};
     }
@@ -83,11 +88,19 @@ std::uint32_t MainView::capture_count() const noexcept {
 
 bool MainView::cache_valid() const {
     return cache_.has_value() && state_->selected_pane().has_value() &&
-           cache_->pane == *state_->selected_pane() &&
+           !selected_is_current_pane() && cache_->pane == *state_->selected_pane() &&
            cache_->refresh_token == state_->capture_refresh_token();
 }
 
+bool MainView::selected_is_current_pane() const {
+    return view_config_.current_pane.has_value() && state_->selected_pane().has_value() &&
+           *view_config_.current_pane == *state_->selected_pane();
+}
+
 ftxui::Element MainView::render_content() const {
+    if (selected_is_current_pane()) {
+        return ftxui::text("Current lazytmux pane") | ftxui::center;
+    }
     if (!state_->selected_pane().has_value() && !cache_.has_value()) {
         return ftxui::text("No selected pane") | ftxui::center;
     }

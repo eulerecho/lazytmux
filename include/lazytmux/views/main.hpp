@@ -17,6 +17,7 @@ namespace lazytmux::views {
 
 struct MainViewConfig {
     std::size_t max_capture_bytes{4U * 1024U * 1024U};
+    std::optional<tmux::PaneId> current_pane;
 };
 
 class MainView {
@@ -39,6 +40,7 @@ private:
     };
 
     [[nodiscard]] bool cache_valid() const;
+    [[nodiscard]] bool selected_is_current_pane() const;
     [[nodiscard]] ftxui::Element render_content() const;
 
     AppState* state_;

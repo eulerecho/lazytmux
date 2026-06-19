@@ -40,6 +40,7 @@ struct AppDependencies {
     actions::ActionHandler::SnapshotDeleter snapshot_deleter;
     SessionVisitRecorder session_visit_recorder;
     bool inside_tmux{};
+    std::optional<tmux::PaneId> current_pane;
 };
 
 class App {

@@ -1,5 +1,6 @@
 #include <lazytmux/tui.hpp>
 
+#include <cstdlib>
 #include <deque>
 #include <expected>
 #include <filesystem>
@@ -80,6 +81,7 @@ struct Harness {
                     .snapshot_restorer = {},
                     .snapshot_deleter = {},
                     .session_visit_recorder = {},
+                    .current_pane = {},
                 },
             .replace_process = [this](std::span<const std::string> argv) -> Result<void> {
                 exec_calls.emplace_back(argv.begin(), argv.end());
@@ -89,6 +91,41 @@ struct Harness {
         };
     }
 };
+
+class ScopedEnv {
+public:
+    ScopedEnv(const char* name, const char* value) : name_(name) {
+        if (const char* previous = std::getenv(name); previous != nullptr) {
+            had_previous_ = true;
+            previous_ = previous;
+        }
+        setenv(name, value, 1);
+    }
+
+    ~ScopedEnv() {
+        if (!had_previous_) {
+            unsetenv(name_.c_str());
+            return;
+        }
+        setenv(name_.c_str(), previous_.c_str(), 1);
+    }
+
+private:
+    std::string name_;
+    bool had_previous_{};
+    std::string previous_;
+};
+
+TEST(TuiDependenciesTest, ReadsCurrentPaneFromEnvironment) {
+    ScopedEnv tmux{"TMUX", "/tmp/tmux-1000/default,12345,7"};
+    ScopedEnv pane{"TMUX_PANE", "%7"};
+
+    auto dependencies = default_dependencies(tmux::SocketSelection{});
+
+    EXPECT_TRUE(dependencies.app.inside_tmux);
+    ASSERT_TRUE(dependencies.app.current_pane.has_value());
+    EXPECT_EQ(dependencies.app.current_pane->as_str(), "%7");
+}
 
 TEST(TuiRunTest, RefreshesBeforeRunningLoop) {
     Harness harness;

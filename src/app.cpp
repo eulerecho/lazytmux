@@ -145,7 +145,10 @@ App::App(AppDependencies dependencies)
       windows_(state_, dependencies_.tmux_runner, dependencies_.run_config),
       panes_(state_, dependencies_.tmux_runner, dependencies_.run_config),
       snapshots_(state_, dependencies_.snapshot_lister),
-      main_view_(state_, dependencies_.tmux_runner, dependencies_.run_config) {
+      main_view_(state_,
+                 dependencies_.tmux_runner,
+                 dependencies_.run_config,
+                 views::MainViewConfig{.current_pane = dependencies_.current_pane}) {
     if (dependencies_.template_materializer) {
         handler_.set_template_materializer(std::move(dependencies_.template_materializer));
     }
