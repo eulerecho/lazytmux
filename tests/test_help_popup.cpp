@@ -82,7 +82,7 @@ TEST(HelpPopupTest, LongDescriptionsDoNotCorruptTableLayout) {
             .scope = "",
             .key = "Ctrl-r",
             .description = "refresh every visible panel and keep notifications in the same popup"},
-        HelpCommand{.scope = "sessions", .key = "Enter", .description = "attach selected session"},
+        HelpCommand{.scope = "sessions", .key = "Enter", .description = "open selected session"},
     });
 
     const auto rendered = render_to_string(help.render(true));
@@ -90,7 +90,7 @@ TEST(HelpPopupTest, LongDescriptionsDoNotCorruptTableLayout) {
     EXPECT_NE(rendered.find("Ctrl-r"), std::string::npos);
     EXPECT_NE(rendered.find("refresh every visible panel"), std::string::npos);
     EXPECT_NE(rendered.find("Enter"), std::string::npos);
-    EXPECT_NE(rendered.find("attach selected session"), std::string::npos);
+    EXPECT_NE(rendered.find("open selected session"), std::string::npos);
 }
 
 TEST(HelpPopupTest, RenderSmokePreservesGlobalAndScopedColumnsAtMinimumSize) {

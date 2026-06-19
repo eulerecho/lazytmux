@@ -39,6 +39,7 @@ struct AppDependencies {
     actions::ActionHandler::SnapshotRestorer snapshot_restorer;
     actions::ActionHandler::SnapshotDeleter snapshot_deleter;
     SessionVisitRecorder session_visit_recorder;
+    bool inside_tmux{};
 };
 
 class App {

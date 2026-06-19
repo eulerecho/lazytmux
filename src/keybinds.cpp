@@ -251,7 +251,7 @@ std::vector<BindingSpec> default_binding_specs() {
         scoped("sessions",
                single(Key::named(KeyCode::kEnter)),
                AttachSelectedSession{},
-               "attach selected session"),
+               "open selected session"),
         scoped("sessions",
                single(Key::character('s')),
                SwitchSelectedSession{},

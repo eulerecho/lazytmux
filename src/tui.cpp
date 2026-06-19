@@ -4,6 +4,7 @@
 #include <lazytmux/snapshots/restore.hpp>
 #include <lazytmux/templates.hpp>
 #include <lazytmux/tmux/commands.hpp>
+#include <lazytmux/tmux/socket.hpp>
 #include <lazytmux/tui.hpp>
 #include <lazytmux/ui/ftxui_key.hpp>
 
@@ -46,6 +47,13 @@ Result<std::filesystem::path> default_frecency_store_path() {
     }
     return std::unexpected(
         Error{ErrorKind::kNotFound, "HOME or XDG_STATE_HOME is required for frecency store"});
+}
+
+bool is_inside_tmux() {
+    if (const char* tmux = std::getenv("TMUX"); tmux != nullptr) {
+        return tmux::parse_tmux_socket(tmux).has_value();
+    }
+    return false;
 }
 
 Result<void> run_interactive_loop(App& app) {
@@ -133,6 +141,7 @@ Dependencies default_dependencies(const tmux::SocketSelection& socket) {
                 }
                 return frecency::record_session_visit(*path, session, now_unix_seconds());
             },
+            .inside_tmux = is_inside_tmux(),
         },
         .replace_process =
             [](std::span<const std::string> argv) { return exec::replace_process(argv); },

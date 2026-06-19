@@ -348,6 +348,10 @@ Result<void> App::dispatch_app_action(const actions::Action& action, std::int64_
                 if (!state_.selected_session().has_value()) {
                     return fail_app_action("No selected session", now_ms);
                 }
+                if (dependencies_.inside_tmux) {
+                    return dispatch_app_action(
+                        actions::SwitchSession{.target = *state_.selected_session()}, now_ms);
+                }
                 return dispatch_app_action(
                     actions::AttachSession{.session = *state_.selected_session()}, now_ms);
             } else if constexpr (std::is_same_v<T, actions::SwitchSelectedSession>) {

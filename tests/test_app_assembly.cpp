@@ -322,6 +322,30 @@ TEST(AppAssemblyTest, PanelKeybindAttachesSelectedSession) {
               (std::vector<std::string>{"tmux", "attach-session", "-t", "dev"}));
 }
 
+TEST(AppAssemblyTest, PanelKeybindSwitchesSelectedSessionWhenInsideTmux) {
+    FakeRunner fake;
+    auto app = App{AppDependencies{
+        .tmux_runner = fake.command_runner(),
+        .run_config = {},
+        .snapshot_lister = [] -> Result<std::vector<snapshots::Snapshot>> {
+            return std::vector<snapshots::Snapshot>{};
+        },
+        .template_materializer = {},
+        .snapshot_restorer = {},
+        .snapshot_deleter = {},
+        .session_visit_recorder = {},
+        .inside_tmux = true,
+    }};
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('2'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 110));
+
+    ASSERT_TRUE(app.exit_request().has_value());
+    EXPECT_EQ(app.exit_request()->argv,
+              (std::vector<std::string>{"tmux", "switch-client", "-t", "dev"}));
+}
+
 TEST(AppAssemblyTest, PanelKeybindSwitchesSelectedWindowAndPane) {
     FakeRunner fake;
     auto app = make_app(fake);
