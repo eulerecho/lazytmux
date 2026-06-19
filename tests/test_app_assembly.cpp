@@ -20,6 +20,7 @@ struct RecordedCall {
 struct FakeRunner {
     std::vector<RecordedCall> output_calls;
     std::vector<RecordedCall> status_calls;
+    bool multi_session{};
 
     [[nodiscard]] tmux::CommandRunner command_runner() {
         return tmux::CommandRunner{
@@ -35,15 +36,27 @@ struct FakeRunner {
                     return "46640|||dev|||/dev/pts/2|||xterm-256color\n";
                 }
                 if (!args.empty() && args[0] == "list-sessions") {
+                    if (multi_session) {
+                        return "$1|||dev|||1|||0|||100\n$2|||ops|||1|||0|||200\n";
+                    }
                     return "$1|||dev|||1|||0|||100\n";
                 }
                 if (!args.empty() && args[0] == "list-windows") {
+                    if (multi_session && args.size() > 2 && args[2] == "ops") {
+                        return "ops|||0|||@9|||logs|||1|||1\n";
+                    }
                     return "dev|||0|||@1|||editor|||1|||1\n";
                 }
                 if (!args.empty() && args[0] == "list-panes") {
+                    if (multi_session && args.size() > 2 && args[2] == "@9") {
+                        return "@9|||0|||%9|||tail|||/ops|||1\n";
+                    }
                     return "@1|||0|||%1|||nvim|||/repo|||1\n";
                 }
                 if (!args.empty() && args[0] == "capture-pane") {
+                    if (multi_session && args.size() > 3 && args[3] == "%9") {
+                        return "ops capture\n";
+                    }
                     return "ready\n";
                 }
                 return "";
@@ -241,6 +254,35 @@ TEST(AppAssemblyTest, DefaultKeymapFocusesPanelsAndFilter) {
 
     EXPECT_TRUE(app.handle_key(ui::Key::character('/'), 110));
     EXPECT_TRUE(app.state().filter(PanelKind::kSessions).is_active());
+}
+
+TEST(AppAssemblyTest, SessionNavigationRefreshesDependentPanels) {
+    FakeRunner fake;
+    fake.multi_session = true;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    ASSERT_TRUE(app.state().selected_session().has_value());
+    ASSERT_TRUE(app.state().selected_window().has_value());
+    ASSERT_TRUE(app.state().selected_pane().has_value());
+    EXPECT_EQ(app.state().selected_session()->as_str(), "dev");
+    EXPECT_EQ(app.state().selected_window()->as_str(), "@1");
+    EXPECT_EQ(app.state().selected_pane()->as_str(), "%1");
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('2'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kArrowDown), 110));
+
+    ASSERT_TRUE(app.state().selected_session().has_value());
+    ASSERT_TRUE(app.state().selected_window().has_value());
+    ASSERT_TRUE(app.state().selected_pane().has_value());
+    EXPECT_EQ(app.state().selected_session()->as_str(), "ops");
+    EXPECT_EQ(app.state().selected_window()->as_str(), "@9");
+    EXPECT_EQ(app.state().selected_pane()->as_str(), "%9");
+
+    const auto rendered = render_to_string(app, 160, 40);
+    EXPECT_NE(rendered.find("logs"), std::string::npos);
+    EXPECT_NE(rendered.find("tail"), std::string::npos);
+    EXPECT_NE(rendered.find("ops capture"), std::string::npos);
 }
 
 TEST(AppAssemblyTest, HelpKeyOpensAndClosesHelpOverlay) {

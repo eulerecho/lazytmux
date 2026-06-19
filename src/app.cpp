@@ -186,7 +186,24 @@ bool App::handle_key(const ui::Key& key, std::int64_t now_ms) {
         (void)handle_action(*action, now_ms);
         return true;
     }
-    return shell_.handle_key(key, now_ms);
+
+    const auto previous_session = state_.selected_session();
+    const auto previous_window = state_.selected_window();
+    const auto previous_pane = state_.selected_pane();
+    const bool handled = shell_.handle_key(key, now_ms);
+    if (previous_session != state_.selected_session()) {
+        (void)refresh_selection_dependents(PanelKind::kSessions);
+        return true;
+    }
+    if (previous_window != state_.selected_window()) {
+        (void)refresh_selection_dependents(PanelKind::kWindows);
+        return true;
+    }
+    if (previous_pane != state_.selected_pane()) {
+        (void)refresh_selection_dependents(PanelKind::kPanes);
+        return true;
+    }
+    return handled;
 }
 
 Result<void> App::handle_action(const actions::Action& action, std::int64_t now_ms) {
@@ -311,6 +328,33 @@ std::optional<PanelKind> App::focused_panel_kind() const {
         return std::nullopt;
     }
     return panel_kind_for(current->as_str());
+}
+
+Result<void> App::refresh_selection_dependents(PanelKind changed_panel) {
+    std::optional<Error> first_error;
+    switch (changed_panel) {
+        case PanelKind::kSessions:
+            (void)remember_first_error(first_error, windows_.refresh());
+            (void)remember_first_error(first_error, panes_.refresh());
+            (void)remember_first_error(first_error, main_view_.refresh());
+            break;
+        case PanelKind::kWindows:
+            (void)remember_first_error(first_error, panes_.refresh());
+            (void)remember_first_error(first_error, main_view_.refresh());
+            break;
+        case PanelKind::kPanes:
+            (void)remember_first_error(first_error, main_view_.refresh());
+            break;
+        case PanelKind::kStatus:
+        case PanelKind::kSnapshots:
+        case PanelKind::kMain:
+        case PanelKind::kCount:
+            break;
+    }
+    if (first_error.has_value()) {
+        return std::unexpected(std::move(*first_error));
+    }
+    return {};
 }
 
 Result<void> App::dispatch_app_action(const actions::Action& action, std::int64_t now_ms) {
