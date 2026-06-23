@@ -15,10 +15,10 @@ Result<CliRequest> parse(std::initializer_list<std::string_view> args) {
     return parse_args(v);
 }
 
-TEST(CliParseTest, NoArgsShowsHelp) {
+TEST(CliParseTest, NoArgsLaunchesTui) {
     auto request = parse({});
     ASSERT_TRUE(request.has_value()) << request.error().display();
-    EXPECT_EQ(command_kind(request->command), CommandKind::kHelp);
+    EXPECT_EQ(command_kind(request->command), CommandKind::kTui);
     EXPECT_EQ(request->socket.kind, tmux::SocketSelectionKind::kDefault);
 }
 
@@ -52,6 +52,14 @@ TEST(CliParseTest, TuiParsesWithoutArgs) {
     auto request = parse({"tui"});
     ASSERT_TRUE(request.has_value()) << request.error().display();
     EXPECT_EQ(command_kind(request->command), CommandKind::kTui);
+}
+
+TEST(CliParseTest, SocketOnlyLaunchesTuiOnThatSocket) {
+    auto request = parse({"-L", "work"});
+    ASSERT_TRUE(request.has_value()) << request.error().display();
+    EXPECT_EQ(command_kind(request->command), CommandKind::kTui);
+    EXPECT_EQ(request->socket.kind, tmux::SocketSelectionKind::kNamed);
+    EXPECT_EQ(request->socket.value, "work");
 }
 
 TEST(CliParseTest, ListTemplatesParsesWithoutArgs) {

@@ -169,7 +169,7 @@ Result<CliRequest> parse_args(std::span<const std::string_view> args) {
     }
 
     if (index == args.size()) {
-        return CliRequest{.socket = std::move(socket), .command = HelpCommand{}};
+        return CliRequest{.socket = std::move(socket), .command = TuiCommand{}};
     }
 
     const std::string_view command = args[index];
@@ -196,10 +196,10 @@ Result<CliRequest> parse_args(std::span<const std::string_view> args) {
 }
 
 std::string usage() {
-    return "usage: lazytmux [--help] [--version] [-L name | -S path] <command> [args]\n"
+    return "usage: lazytmux [--help] [--version] [-L name | -S path] [command] [args]\n"
            "\n"
            "commands:\n"
-           "  tui\n"
+           "  tui                         launch the interactive TUI (default)\n"
            "  attach <session>\n"
            "  save\n"
            "  list-templates\n"
@@ -213,7 +213,7 @@ std::string command_usage(CommandKind kind) {
         case CommandKind::kVersion:
             return "usage: lazytmux --version\n";
         case CommandKind::kTui:
-            return "usage: lazytmux [-L name | -S path] tui\n";
+            return "usage: lazytmux [-L name | -S path] [tui]\n";
         case CommandKind::kAttach:
             return "usage: lazytmux [-L name | -S path] attach <session>\n";
         case CommandKind::kSave:

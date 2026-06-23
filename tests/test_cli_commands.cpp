@@ -159,6 +159,19 @@ TEST(CliCommandTest, TuiRunsWithSocketSelectionWithoutLoadingConfig) {
     EXPECT_EQ(harness.tui_calls[0].value, "work");
 }
 
+TEST(CliCommandTest, NoArgsRunsTuiWithoutLoadingConfig) {
+    Harness harness;
+
+    const int exit_code = run(harness, {});
+
+    EXPECT_EQ(exit_code, kExitSuccess);
+    EXPECT_TRUE(harness.out.empty());
+    EXPECT_TRUE(harness.err.empty());
+    EXPECT_EQ(harness.config_loads, 0);
+    ASSERT_EQ(harness.tui_calls.size(), 1U);
+    EXPECT_EQ(harness.tui_calls[0].kind, tmux::SocketSelectionKind::kDefault);
+}
+
 TEST(CliCommandTest, TuiFailurePrintsError) {
     Harness harness;
     harness.tui_result =
