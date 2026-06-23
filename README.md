@@ -1,34 +1,71 @@
 # lazytmux
 
-A multi-panel TUI for tmux. Status, sessions, windows, panes, and snapshots in one popup you open from any tmux session. Templates, frecency-ranked sessions, zoxide-aware new-session flow, scripting subcommands, multi-server support, nested-tmux detection.
+A lazygit-style TUI for tmux. It gives you one focused view for server status,
+sessions, windows, panes, snapshots, and captured pane output.
 
 ```
-prefix L → lazytmux popup → 1-5 panels → keystrokes for everything
-you used to remember chord-by-chord
+prefix L -> lazytmux popup -> jump between panels -> act on tmux objects
 ```
 
-> **Status: early development.** Build system and CI are in. The binary has the first scripting-oriented CLI commands, but the interactive TUI panels are not wired yet.
+> **Status:** under active development. The interactive TUI, scripting commands,
+> snapshots, templates, frecency ranking, and multi-server socket selection are
+> usable from local builds, but the interface can still change before v0.1.
 
-## Goals
-
-What lazytmux will do once v0.1 is ready:
-
-- **Five-panel popup.** Status, Sessions, Windows, Panes, Snapshots. Open from any tmux session, dismiss back to where you were.
-- **Frecency ranking** for sessions, with a 7-day half-life decay. State persisted at `$XDG_DATA_HOME/lazytmux/frecency.json`.
-- **Templates** in `~/.config/lazytmux/config.toml`. Materialize a named layout into a fresh tmux session in one keystroke. Per-window commands, init scripts, the works.
-- **Zoxide integration** for the new-session directory picker (`n` on the sessions panel).
-- **Snapshots** via tmux-resurrect. List, restore, and delete from the panel. Restore happens in the background; the UI keeps drawing.
-- **Command mode** (`:`) with shell quoting and per-command argument completion. `:switch-client <Tab>` lists session names.
-- **Scripting subcommands**: `lazytmux attach <name>`, `lazytmux save`, `lazytmux list-templates`, `lazytmux materialize <name> <dir>`. Useful from shell aliases.
-- **Multi-server**: picker over `/tmp/tmux-<uid>/` when multiple sockets exist. `-L <name>` / `-S <path>` for explicit selection.
-- **Nested-tmux detection** with a confirm step before `switch-client` from inside a nested tmux.
-- **Theming** via TOML palette. Gruvbox-dark defaults.
-
-## What works today
-
-The binary supports:
+## Quick Start
 
 ```bash
+./scripts/configure.sh
+./scripts/build.sh
+./build/enable_tsan_false-enable_coverage_false/Debug/lazytmux
+```
+
+Bare `lazytmux` launches the TUI. `lazytmux tui` is kept as an explicit command
+for scripts and aliases.
+
+To open it as a tmux popup, put the built or installed binary on `PATH` and add:
+
+```tmux
+bind-key L display-popup -E -w 95% -h 90% 'lazytmux'
+```
+
+Use `-L <name>` or `-S <path>` before the command when you need a specific tmux
+server:
+
+```bash
+lazytmux -L work
+lazytmux -S /tmp/tmux-1000/default
+```
+
+## TUI Keys
+
+```text
+Tab / Shift-Tab   focus next / previous panel
+0-5               focus main, status, sessions, windows, panes, snapshots
+j / k             move down / up in the focused list
+Right / l         drill into the related child panel
+Left / h          move back to the related parent panel
+/ or f            filter the focused list
+Enter             open, switch, or restore the selected item
+r                 refresh
+q                 quit
+?                 show keybindings
+```
+
+Panel-specific keys:
+
+```text
+sessions:   Enter attach, s switch, x kill
+windows:    Enter switch, x kill
+panes:      Enter switch, s split horizontal, v split vertical, z zoom, b break, x kill
+snapshots:  Enter restore, x delete
+```
+
+## Commands
+
+```bash
+lazytmux
+lazytmux tui
+lazytmux --help
 lazytmux --version
 lazytmux attach <session>
 lazytmux save
@@ -38,25 +75,48 @@ lazytmux -L <name> materialize <template> <dir>
 lazytmux -S <path> materialize <template> <dir>
 ```
 
-The core library now has parsers, pure logic, I/O wrappers, config
-loading, frecency persistence, zoxide parsing, snapshot
-listing/restore scaffolding, bounded tmux command execution,
-explicit socket selection, typed tmux command helpers, and template
-materialization. The binary now wires the scripting CLI commands;
-the interactive TUI is still pending.
+`save` uses tmux-resurrect when its save script is installed at one of the
+standard plugin paths. Snapshots are read from the tmux-resurrect data directory
+under `$XDG_DATA_HOME/tmux/resurrect` or `~/.local/share/tmux/resurrect`.
 
-## What comes next
+## Configuration
 
-The CLI now has hermetic command tests plus opt-in live smoke
-coverage against a scratch tmux server.
+Configuration is loaded from:
 
-CLI subcommands ship before the TUI does, so the binary is useful
-from shell aliases while the FTXUI integration is still going in.
-Next is the TUI framework, panels, and action handlers. v0.1 ships
-when the full keybind set in [Goals](#goals) works against a live
-tmux server.
+```text
+$XDG_CONFIG_HOME/lazytmux/config.toml
+~/.config/lazytmux/config.toml
+```
 
-A `docs/v0.1.md` with acceptance criteria is still pending.
+Example:
+
+```toml
+[theme]
+border_style = "plain"
+focus_border = "#b8bb26"
+body_text = "#ebdbb2"
+
+[templates.dev]
+windows = [
+  { name = "editor", command = "nvim" },
+  { name = "server", command = "npm run dev" },
+  { name = "shell" },
+]
+```
+
+Supported theme keys:
+
+```text
+focus_border, focus_title, status_text, accent_info, accent_warn,
+accent_error, selected_bg, prompt_accent, header_text, border_accent,
+body_text, border_style
+```
+
+Supported border styles:
+
+```text
+plain, rounded, double, thick, quadrant_inside, quadrant_outside
+```
 
 ## Build
 
@@ -85,9 +145,10 @@ ctest --preset conan-enable_tsan_false-enable_coverage_false-debug --output-on-f
 ## Develop
 
 ```bash
-./scripts/format.sh --check    # clang-format dry-run, fails on any diff
-./scripts/format.sh            # clang-format -i in place
-./scripts/test.sh Debug -L live # live-tmux suite (opt-in, once added)
+./scripts/format.sh --check
+./scripts/format.sh
+./scripts/test.sh Debug
+./scripts/test.sh Debug -L live
 ```
 
 Coverage uses a separate Clang 19/libstdc++/llvm-cov build with source-based
@@ -99,19 +160,14 @@ instrumentation:
 ./scripts/coverage.sh
 ```
 
-The HTML report lands at `build/coverage/html/index.html`, and
-LCOV output lands at `build/coverage/lcov.info`. CI uploads that LCOV file to
-Codecov with `codecov/codecov-action@v6.0.0`; configure the repository secret
-`CODECOV_TOKEN` unless tokenless uploads are enabled for the repo in Codecov.
+The HTML report lands at `build/coverage/html/index.html`, and LCOV output lands
+at `build/coverage/lcov.info`. CI uploads that LCOV file to Codecov with
+`codecov/codecov-action@v6.0.0`; configure the repository secret `CODECOV_TOKEN`
+unless tokenless uploads are enabled for the repo in Codecov.
 
 Sanitizers go through Conan options:
 
 ```bash
-uv run conan install . -s build_type=Debug -s compiler.cppstd=23 \
-    -s compiler=clang -s compiler.version=19 -s compiler.libcxx=libstdc++11 \
-    -o '&:enable_asan=True' -o '&:enable_ubsan=True' --build=missing
-cmake --preset conan-enable_tsan_false-enable_coverage_false-debug
-
 LAZYTMUX_TSAN=1 ./scripts/configure.sh
 LAZYTMUX_TSAN=1 ./scripts/build.sh
 LAZYTMUX_TSAN=1 ./scripts/test.sh
@@ -125,7 +181,8 @@ ASan and TSan together is a configure error. The helper enforces it.
 include/lazytmux/    Public headers.
 src/                 Implementation.
 tests/               GoogleTest suite.
-cmake/               Reusable CMake helpers (warnings, sanitizers).
+examples/            Small UI demos.
+cmake/               Reusable CMake helpers.
 scripts/             Build, test, and format wrappers.
 ```
 
@@ -134,8 +191,12 @@ scripts/             Build, test, and format wrappers.
 - Linux for v0.1
 - CMake 3.24+
 - Clang 19 with GNU libstdc++ for C++23
-- [uv](https://docs.astral.sh/uv/) for the Python tooling (Conan, clang-format, ruff)
-- tmux 3.2+ at runtime (not needed to build)
+- [uv](https://docs.astral.sh/uv/) for Python tooling
+- tmux 3.2+ at runtime
+
+Optional runtime integrations:
+
+- tmux-resurrect for snapshots and `lazytmux save`
 
 ## License
 
