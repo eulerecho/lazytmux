@@ -27,6 +27,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(LazytmuxWarnings)
 include(LazytmuxSanitizers)
 include(LazytmuxCoverage)
+include(GNUInstallDirs)
 
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(tomlplusplus CONFIG REQUIRED)
@@ -117,6 +118,10 @@ target_compile_features(lazytmux PRIVATE cxx_std_23)
 lazytmux_apply_warnings(lazytmux)
 lazytmux_apply_sanitizers(lazytmux)
 lazytmux_apply_coverage(lazytmux)
+
+install(TARGETS lazytmux
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+)
 
 if(LAZYTMUX_BUILD_TESTS)
     find_package(GTest CONFIG REQUIRED)

@@ -22,6 +22,12 @@ prefix L -> lazytmux popup -> jump between panels -> act on tmux objects
 Bare `lazytmux` launches the TUI. `lazytmux tui` is kept as an explicit command
 for scripts and aliases.
 
+For a local user install:
+
+```bash
+cmake --install build/enable_tsan_false-enable_coverage_false/Debug --prefix ~/.local
+```
+
 To open it as a tmux popup, put the built or installed binary on `PATH` and add:
 
 ```tmux
