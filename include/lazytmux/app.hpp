@@ -69,6 +69,9 @@ private:
     [[nodiscard]] ui::KeyScope active_scope() const;
     [[nodiscard]] bool enter_focused_filter();
     [[nodiscard]] std::optional<PanelKind> focused_panel_kind() const;
+    [[nodiscard]] bool focused_filter_active() const;
+    [[nodiscard]] bool focus_related_panel(const ui::Key& key);
+    [[nodiscard]] ui::Key selection_navigation_key(const ui::Key& key) const;
     [[nodiscard]] Result<void> refresh_selection_dependents(PanelKind changed_panel);
 
     [[nodiscard]] Result<void> dispatch_app_action(const actions::Action& action,

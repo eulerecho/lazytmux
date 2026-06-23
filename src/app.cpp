@@ -43,6 +43,22 @@ Result<void> remember_first_error(std::optional<Error>& first_error, Result<void
     return {};
 }
 
+bool is_up_key(const ui::Key& key) {
+    return key == ui::Key::character('k') || key == ui::Key::named(ui::KeyCode::kArrowUp);
+}
+
+bool is_down_key(const ui::Key& key) {
+    return key == ui::Key::character('j') || key == ui::Key::named(ui::KeyCode::kArrowDown);
+}
+
+bool is_parent_focus_key(const ui::Key& key) {
+    return key == ui::Key::character('h') || key == ui::Key::named(ui::KeyCode::kArrowLeft);
+}
+
+bool is_child_focus_key(const ui::Key& key) {
+    return key == ui::Key::character('l') || key == ui::Key::named(ui::KeyCode::kArrowRight);
+}
+
 constexpr int kStatusPanelHeight = 4;
 constexpr int kSidebarListPanelHeight = 6;
 
@@ -96,13 +112,17 @@ ui::PanelLayoutRenderer lazygit_panel_layout() {
         auto footer = ftxui::hbox({
                           ftxui::text("Focus: tab/0-5"),
                           ftxui::text(" | "),
-                          ftxui::text("Filter: f"),
+                          ftxui::text("Move: j/k"),
                           ftxui::text(" | "),
-                          ftxui::text("Select: up/down"),
+                          ftxui::text("Drill: l/right"),
+                          ftxui::text(" | "),
+                          ftxui::text("Back: h/left"),
+                          ftxui::text(" | "),
+                          ftxui::text("Filter: f"),
                           ftxui::text(" | "),
                           ftxui::text("Quit: q"),
                           ftxui::text(" | "),
-                          ftxui::text("Keybindings: ?"),
+                          ftxui::text("?: help"),
                       }) |
                       ftxui::color(ftxui::Color::Cyan);
 
@@ -190,10 +210,14 @@ bool App::handle_key(const ui::Key& key, std::int64_t now_ms) {
         return true;
     }
 
+    if (focus_related_panel(key)) {
+        return true;
+    }
+
     const auto previous_session = state_.selected_session();
     const auto previous_window = state_.selected_window();
     const auto previous_pane = state_.selected_pane();
-    const bool handled = shell_.handle_key(key, now_ms);
+    const bool handled = shell_.handle_key(selection_navigation_key(key), now_ms);
     if (previous_session != state_.selected_session()) {
         (void)refresh_selection_dependents(PanelKind::kSessions);
         return true;
@@ -331,6 +355,76 @@ std::optional<PanelKind> App::focused_panel_kind() const {
         return std::nullopt;
     }
     return panel_kind_for(current->as_str());
+}
+
+bool App::focused_filter_active() const {
+    const auto kind = focused_panel_kind();
+    if (!kind.has_value() || *kind == PanelKind::kStatus || *kind == PanelKind::kMain) {
+        return false;
+    }
+    return state_.filter(*kind).is_active();
+}
+
+bool App::focus_related_panel(const ui::Key& key) {
+    if (focused_filter_active()) {
+        return false;
+    }
+    const auto kind = focused_panel_kind();
+    if (!kind.has_value()) {
+        return false;
+    }
+
+    auto target = std::optional<std::string>{};
+    if (is_child_focus_key(key)) {
+        switch (*kind) {
+            case PanelKind::kSessions:
+                target = "windows";
+                break;
+            case PanelKind::kWindows:
+                target = "panes";
+                break;
+            case PanelKind::kPanes:
+                target = "main";
+                break;
+            case PanelKind::kStatus:
+            case PanelKind::kSnapshots:
+            case PanelKind::kMain:
+            case PanelKind::kCount:
+                break;
+        }
+    } else if (is_parent_focus_key(key)) {
+        switch (*kind) {
+            case PanelKind::kWindows:
+                target = "sessions";
+                break;
+            case PanelKind::kPanes:
+                target = "windows";
+                break;
+            case PanelKind::kMain:
+                target = "panes";
+                break;
+            case PanelKind::kStatus:
+            case PanelKind::kSessions:
+            case PanelKind::kSnapshots:
+            case PanelKind::kCount:
+                break;
+        }
+    }
+
+    return target.has_value() && shell_.focus().focus(ui::PanelId{std::move(*target)});
+}
+
+ui::Key App::selection_navigation_key(const ui::Key& key) const {
+    if (focused_filter_active()) {
+        return key;
+    }
+    if (is_down_key(key)) {
+        return ui::Key::named(ui::KeyCode::kArrowDown);
+    }
+    if (is_up_key(key)) {
+        return ui::Key::named(ui::KeyCode::kArrowUp);
+    }
+    return key;
 }
 
 Result<void> App::refresh_selection_dependents(PanelKind changed_panel) {

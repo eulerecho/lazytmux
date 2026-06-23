@@ -288,6 +288,58 @@ TEST(AppAssemblyTest, SessionNavigationRefreshesDependentPanels) {
     EXPECT_NE(rendered.find("ops capture"), std::string::npos);
 }
 
+TEST(AppAssemblyTest, VimKeysNavigateFocusedLists) {
+    FakeRunner fake;
+    fake.multi_session = true;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+    ASSERT_TRUE(app.state().selected_session().has_value());
+    EXPECT_EQ(app.state().selected_session()->as_str(), "dev");
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('2'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::character('j'), 110));
+    ASSERT_TRUE(app.state().selected_session().has_value());
+    EXPECT_EQ(app.state().selected_session()->as_str(), "ops");
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('k'), 120));
+    ASSERT_TRUE(app.state().selected_session().has_value());
+    EXPECT_EQ(app.state().selected_session()->as_str(), "dev");
+}
+
+TEST(AppAssemblyTest, HorizontalKeysMoveBetweenRelatedPanels) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('2'), 100));
+    ASSERT_TRUE(app.shell().focus().current().has_value());
+    EXPECT_EQ(app.shell().focus().current()->as_str(), "sessions");
+
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kArrowRight), 110));
+    ASSERT_TRUE(app.shell().focus().current().has_value());
+    EXPECT_EQ(app.shell().focus().current()->as_str(), "windows");
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('l'), 120));
+    ASSERT_TRUE(app.shell().focus().current().has_value());
+    EXPECT_EQ(app.shell().focus().current()->as_str(), "panes");
+
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kArrowRight), 130));
+    ASSERT_TRUE(app.shell().focus().current().has_value());
+    EXPECT_EQ(app.shell().focus().current()->as_str(), "main");
+
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kArrowLeft), 140));
+    ASSERT_TRUE(app.shell().focus().current().has_value());
+    EXPECT_EQ(app.shell().focus().current()->as_str(), "panes");
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('h'), 150));
+    ASSERT_TRUE(app.shell().focus().current().has_value());
+    EXPECT_EQ(app.shell().focus().current()->as_str(), "windows");
+
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kArrowLeft), 160));
+    ASSERT_TRUE(app.shell().focus().current().has_value());
+    EXPECT_EQ(app.shell().focus().current()->as_str(), "sessions");
+}
+
 TEST(AppAssemblyTest, HelpKeyOpensAndClosesHelpOverlay) {
     FakeRunner fake;
     auto app = make_app(fake);
