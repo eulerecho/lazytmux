@@ -25,8 +25,8 @@ Requirements:
 Build and install locally:
 
 ```bash
-./scripts/configure.sh Release
-./scripts/build.sh Release
+LAZYTMUX_BUILD_TESTS=0 ./scripts/configure.sh Release
+./scripts/build.sh Release lazytmux
 cmake --install build/enable_tsan_false-enable_coverage_false/Release --prefix ~/.local
 ```
 

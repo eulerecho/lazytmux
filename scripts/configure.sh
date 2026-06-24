@@ -85,6 +85,13 @@ if [[ -n "${LAZYTMUX_CONAN_COMPILER_LIBCXX:-}" ]]; then
 fi
 
 conan_extra=()
+build_tests="false"
+if lazytmux_enabled "${LAZYTMUX_BUILD_TESTS:-1}"; then
+    build_tests="true"
+    conan_extra+=(-o "&:build_tests=True")
+else
+    conan_extra+=(-o "&:build_tests=False")
+fi
 if lazytmux_enabled "${LAZYTMUX_TSAN:-0}"; then
     conan_extra+=(-o "&:enable_tsan=True")
 fi
@@ -94,6 +101,18 @@ fi
 
 build_dir="${repo_dir}/build/$(lazytmux_variant_dir)/${build_type}"
 cache_path="${build_dir}/CMakeCache.txt"
+if [[ -f "${cache_path}" ]]; then
+    cached_build_tests="$(sed -nE 's/^LAZYTMUX_BUILD_TESTS:BOOL=(.*)$/\1/p' "${cache_path}" | head -n 1)"
+    if [[ -n "${cached_build_tests}" ]]; then
+        cached_enabled="false"
+        if lazytmux_enabled "${cached_build_tests}"; then
+            cached_enabled="true"
+        fi
+        if [[ "${cached_enabled}" != "${build_tests}" ]]; then
+            cmake -E rm -rf "${build_dir}"
+        fi
+    fi
+fi
 if [[ -f "${cache_path}" && -n "${CXX:-}" ]]; then
     cached_cxx="$(sed -nE 's/^CMAKE_CXX_COMPILER:FILEPATH=(.*)$/\1/p' "${cache_path}" | head -n 1)"
     if [[ -n "${cached_cxx}" && "${cached_cxx}" != "${CXX}" ]]; then
