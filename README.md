@@ -7,28 +7,45 @@ sessions, windows, panes, snapshots, and captured pane output.
 prefix L -> lazytmux popup -> jump between panels -> act on tmux objects
 ```
 
-> **Status:** under active development. The interactive TUI, scripting commands,
-> snapshots, templates, frecency ranking, and multi-server socket selection are
-> usable from local builds, but the interface can still change before v0.1.
+> **Status:** under active development. Source installation is the only supported
+> installation path right now; packaged binary releases are not published yet.
+> The interface can still change before v0.1.
 
-## Quick Start
+## Install From Source
+
+Requirements:
+
+- Linux
+- tmux 3.2+
+- CMake 3.24+
+- Clang 19 with GNU libstdc++ for C++23
+- [uv](https://docs.astral.sh/uv/) for Python tooling
+- tmux-resurrect, optional, for snapshots and `lazytmux save`
+
+Build and install locally:
 
 ```bash
-./scripts/configure.sh
-./scripts/build.sh
-./build/enable_tsan_false-enable_coverage_false/Debug/lazytmux
+./scripts/configure.sh Release
+./scripts/build.sh Release
+cmake --install build/enable_tsan_false-enable_coverage_false/Release --prefix ~/.local
+```
+
+Run the installed binary:
+
+```bash
+lazytmux
+```
+
+Or run the local build directly:
+
+```bash
+./build/enable_tsan_false-enable_coverage_false/Release/lazytmux
 ```
 
 Bare `lazytmux` launches the TUI. `lazytmux tui` is kept as an explicit command
 for scripts and aliases.
 
-For a local user install:
-
-```bash
-cmake --install build/enable_tsan_false-enable_coverage_false/Debug --prefix ~/.local
-```
-
-To open it as a tmux popup, put the built or installed binary on `PATH` and add:
+To open it as a tmux popup, add this to your tmux config:
 
 ```tmux
 bind-key L display-popup -E -w 95% -h 90% 'lazytmux'
@@ -124,15 +141,9 @@ Supported border styles:
 plain, rounded, double, thick, quadrant_inside, quadrant_outside
 ```
 
-## Build
+## Build Details
 
-```bash
-./scripts/configure.sh
-./scripts/build.sh
-./scripts/test.sh
-```
-
-Or manually:
+The helper scripts wrap this Conan/CMake flow:
 
 ```bash
 uv sync --group dev
@@ -157,8 +168,8 @@ ctest --preset conan-enable_tsan_false-enable_coverage_false-debug --output-on-f
 ./scripts/test.sh Debug -L live
 ```
 
-Coverage uses a separate Clang 19/libstdc++/llvm-cov build with source-based
-instrumentation:
+Coverage uses the same Clang 19 toolchain in a separate build directory with
+source-based instrumentation enabled:
 
 ```bash
 # Ubuntu 24.04 package names:
@@ -191,18 +202,6 @@ examples/            Small UI demos.
 cmake/               Reusable CMake helpers.
 scripts/             Build, test, and format wrappers.
 ```
-
-## Requirements
-
-- Linux for v0.1
-- CMake 3.24+
-- Clang 19 with GNU libstdc++ for C++23
-- [uv](https://docs.astral.sh/uv/) for Python tooling
-- tmux 3.2+ at runtime
-
-Optional runtime integrations:
-
-- tmux-resurrect for snapshots and `lazytmux save`
 
 ## License
 
