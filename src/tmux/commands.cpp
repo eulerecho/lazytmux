@@ -311,7 +311,7 @@ Result<std::string> capture_pane(const PaneId& pane,
                                  const CommandRunner& runner,
                                  const RunConfig& config) {
     const std::vector<std::string> args{
-        "capture-pane", "-p", "-t", to_string(pane.as_str()), "-S", "-"};
+        "capture-pane", "-p", "-e", "-t", to_string(pane.as_str()), "-S", "-"};
     return call_run(runner, args, config, "tmux capture-pane");
 }
 

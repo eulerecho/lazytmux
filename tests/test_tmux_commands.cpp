@@ -217,7 +217,7 @@ TEST(TmuxCommandTest, CapturePaneBuildsArgvAndReturnsOutput) {
 
     ASSERT_TRUE(out.has_value()) << out.error().display();
     EXPECT_EQ(*out, "pane contents\n");
-    expect_one_output_call(fake, {"capture-pane", "-p", "-t", "%12", "-S", "-"});
+    expect_one_output_call(fake, {"capture-pane", "-p", "-e", "-t", "%12", "-S", "-"});
 }
 
 TEST(TmuxCommandTest, ContinuumLastSaveBuildsArgvAndParsesUnixTimestamp) {

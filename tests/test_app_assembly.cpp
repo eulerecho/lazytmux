@@ -54,7 +54,7 @@ struct FakeRunner {
                     return "@1|||0|||%1|||nvim|||/repo|||1\n";
                 }
                 if (!args.empty() && args[0] == "capture-pane") {
-                    if (multi_session && args.size() > 3 && args[3] == "%9") {
+                    if (multi_session && std::ranges::find(args, "%9") != args.end()) {
                         return "ops capture\n";
                     }
                     return "ready\n";
