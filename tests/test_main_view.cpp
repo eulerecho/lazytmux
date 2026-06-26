@@ -122,6 +122,26 @@ TEST(MainViewTest, CurrentPaneDoesNotCaptureItself) {
     EXPECT_NE(rendered.find("Current lazytmux pane"), std::string::npos);
 }
 
+TEST(MainViewTest, CapturedRowsStayInsideViewport) {
+    AppState state;
+    state.replace_panes({pane("%1")});
+    FakeRunner fake;
+    fake.outputs.push_back(std::string{"\x1b[48;2;74;34;29m"} + std::string(80, 'x') + "\x1b[0m\n");
+    MainView view{state, fake.command_runner()};
+
+    ASSERT_TRUE(view.refresh().has_value());
+
+    auto rendered =
+        render_to_string(ftxui::hbox({
+                             view.render_body() | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12),
+                             ftxui::text("MARK"),
+                         }),
+                         24,
+                         4);
+
+    EXPECT_NE(rendered.find("MARK"), std::string::npos);
+}
+
 TEST(MainViewTest, CaptureErrorPreservesPreviousContent) {
     AppState state;
     state.replace_panes({pane("%1")});

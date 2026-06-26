@@ -32,8 +32,8 @@ enum class BasicColor {
 
 struct Style {
     bool bold{};
-    std::optional<BasicColor> foreground;
-    std::optional<BasicColor> background;
+    std::optional<ftxui::Color> foreground;
+    std::optional<ftxui::Color> background;
 
     bool operator==(const Style&) const = default;
 };

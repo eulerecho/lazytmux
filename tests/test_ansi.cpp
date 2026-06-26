@@ -22,7 +22,7 @@ TEST(AnsiTest, ParsesResetAndForegroundColorSpans) {
     EXPECT_EQ(lines[0].spans[0].text, "plain ");
     EXPECT_FALSE(lines[0].spans[0].style.foreground.has_value());
     EXPECT_EQ(lines[0].spans[1].text, "red");
-    EXPECT_EQ(lines[0].spans[1].style.foreground, BasicColor::kRed);
+    EXPECT_EQ(lines[0].spans[1].style.foreground, to_ftxui_color(BasicColor::kRed));
     EXPECT_EQ(lines[0].spans[2].text, " plain");
     EXPECT_FALSE(lines[0].spans[2].style.foreground.has_value());
 }
@@ -33,11 +33,11 @@ TEST(AnsiTest, ParsesNestedBoldForegroundAndBackground) {
     ASSERT_EQ(lines.size(), 1U);
     ASSERT_EQ(lines[0].spans.size(), 4U);
     EXPECT_TRUE(lines[0].spans[0].style.bold);
-    EXPECT_EQ(lines[0].spans[0].style.foreground, BasicColor::kRed);
-    EXPECT_EQ(lines[0].spans[1].style.foreground, BasicColor::kRed);
-    EXPECT_EQ(lines[0].spans[1].style.background, BasicColor::kBlue);
+    EXPECT_EQ(lines[0].spans[0].style.foreground, to_ftxui_color(BasicColor::kRed));
+    EXPECT_EQ(lines[0].spans[1].style.foreground, to_ftxui_color(BasicColor::kRed));
+    EXPECT_EQ(lines[0].spans[1].style.background, to_ftxui_color(BasicColor::kBlue));
     EXPECT_FALSE(lines[0].spans[2].style.foreground.has_value());
-    EXPECT_EQ(lines[0].spans[2].style.background, BasicColor::kBlue);
+    EXPECT_EQ(lines[0].spans[2].style.background, to_ftxui_color(BasicColor::kBlue));
     EXPECT_FALSE(lines[0].spans[3].style.bold);
     EXPECT_FALSE(lines[0].spans[3].style.background.has_value());
 }
@@ -47,8 +47,23 @@ TEST(AnsiTest, SupportsBrightColors) {
 
     ASSERT_EQ(lines.size(), 1U);
     ASSERT_EQ(lines[0].spans.size(), 1U);
-    EXPECT_EQ(lines[0].spans[0].style.foreground, BasicColor::kBrightGreen);
-    EXPECT_EQ(lines[0].spans[0].style.background, BasicColor::kBrightRed);
+    EXPECT_EQ(lines[0].spans[0].style.foreground, to_ftxui_color(BasicColor::kBrightGreen));
+    EXPECT_EQ(lines[0].spans[0].style.background, to_ftxui_color(BasicColor::kBrightRed));
+}
+
+TEST(AnsiTest, SupportsPaletteAndTrueColorSequences) {
+    const auto lines = parse("\x1b[38;5;2mindexed \x1b[48;2;74;34;29mtruecolor\x1b[0m reset");
+
+    ASSERT_EQ(lines.size(), 1U);
+    ASSERT_EQ(lines[0].spans.size(), 3U);
+    EXPECT_EQ(lines[0].spans[0].style.foreground,
+              ftxui::Color{static_cast<ftxui::Color::Palette256>(2)});
+    EXPECT_FALSE(lines[0].spans[0].style.background.has_value());
+    EXPECT_EQ(lines[0].spans[1].style.foreground,
+              ftxui::Color{static_cast<ftxui::Color::Palette256>(2)});
+    EXPECT_EQ(lines[0].spans[1].style.background, ftxui::Color::RGB(74, 34, 29));
+    EXPECT_FALSE(lines[0].spans[2].style.foreground.has_value());
+    EXPECT_FALSE(lines[0].spans[2].style.background.has_value());
 }
 
 TEST(AnsiTest, NewlineAndCarriageReturnProduceTerminalLikeRows) {

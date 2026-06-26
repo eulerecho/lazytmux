@@ -108,7 +108,7 @@ ftxui::Element MainView::render_content() const {
         return ftxui::text("No capture yet") | ftxui::center;
     }
 
-    return ansi::render(cache_->content);
+    return ansi::render(cache_->content) | ftxui::frame;
 }
 
 }  // namespace lazytmux::views

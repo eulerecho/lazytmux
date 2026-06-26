@@ -2,6 +2,7 @@
 
 #include <charconv>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <utility>
 
@@ -11,6 +12,16 @@ namespace {
 
 [[nodiscard]] BasicColor color_from_index(int index, bool bright) {
     return static_cast<BasicColor>(index + (bright ? 8 : 0));
+}
+
+[[nodiscard]] std::uint8_t color_byte(int value) {
+    if (value < 0) {
+        return 0;
+    }
+    if (value > 255) {
+        return 255;
+    }
+    return static_cast<std::uint8_t>(value);
 }
 
 [[nodiscard]] int parse_param(std::string_view value) {
@@ -47,7 +58,9 @@ namespace {
 }
 
 void apply_sgr(Style& style, std::string_view params) {
-    for (const auto code : parse_params(params)) {
+    const auto codes = parse_params(params);
+    for (std::size_t index = 0; index < codes.size(); ++index) {
+        const auto code = codes[index];
         if (code == 0) {
             style = Style{};
         } else if (code == 1) {
@@ -59,13 +72,28 @@ void apply_sgr(Style& style, std::string_view params) {
         } else if (code == 49) {
             style.background.reset();
         } else if (code >= 30 && code <= 37) {
-            style.foreground = color_from_index(code - 30, false);
+            style.foreground = to_ftxui_color(color_from_index(code - 30, false));
         } else if (code >= 40 && code <= 47) {
-            style.background = color_from_index(code - 40, false);
+            style.background = to_ftxui_color(color_from_index(code - 40, false));
         } else if (code >= 90 && code <= 97) {
-            style.foreground = color_from_index(code - 90, true);
+            style.foreground = to_ftxui_color(color_from_index(code - 90, true));
         } else if (code >= 100 && code <= 107) {
-            style.background = color_from_index(code - 100, true);
+            style.background = to_ftxui_color(color_from_index(code - 100, true));
+        } else if ((code == 38 || code == 48) && index + 1U < codes.size()) {
+            auto& target = code == 38 ? style.foreground : style.background;
+            const auto mode = codes[index + 1U];
+            if (mode == 5 && index + 2U < codes.size()) {
+                target = ftxui::Color{
+                    static_cast<ftxui::Color::Palette256>(color_byte(codes[index + 2U]))};
+                index += 2U;
+            } else if (mode == 2 && index + 4U < codes.size()) {
+                target = ftxui::Color::RGB(color_byte(codes[index + 2U]),
+                                           color_byte(codes[index + 3U]),
+                                           color_byte(codes[index + 4U]));
+                index += 4U;
+            } else {
+                ++index;
+            }
         }
     }
 }
@@ -87,10 +115,10 @@ ftxui::Element render_span(const Span& span) {
         element = element | ftxui::bold;
     }
     if (span.style.foreground.has_value()) {
-        element = element | ftxui::color(to_ftxui_color(*span.style.foreground));
+        element = element | ftxui::color(*span.style.foreground);
     }
     if (span.style.background.has_value()) {
-        element = element | ftxui::bgcolor(to_ftxui_color(*span.style.background));
+        element = element | ftxui::bgcolor(*span.style.background);
     }
     return element;
 }
