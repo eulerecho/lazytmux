@@ -95,6 +95,17 @@ TEST(PanelRenderTest, FooterShowsErrorWhenPresent) {
     EXPECT_EQ(rendered.find("ready"), std::string::npos);
 }
 
+TEST(PanelRenderTest, ScrollableRowsKeepFocusedLongRowsLeftAligned) {
+    const auto rendered =
+        render_to_string(render_scrollable_rows({
+                             ftxui::text(">" + std::string(80, 'x')) | ftxui::focus,
+                         }),
+                         16,
+                         4);
+
+    EXPECT_NE(rendered.find(">xxxx"), std::string::npos);
+}
+
 TEST(PanelCommandMetadataTest, CollectsHelpCommandsInInputOrder) {
     CommandMetadata metadata;
     metadata.add("sessions", "j", "next session");

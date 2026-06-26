@@ -138,7 +138,7 @@ ftxui::Element render_panel_title(std::string_view title, bool focused) {
 }
 
 ftxui::Element render_scrollable_rows(ftxui::Elements rows) {
-    return ftxui::vbox(std::move(rows)) | ftxui::vscroll_indicator | ftxui::frame | ftxui::flex;
+    return ftxui::vbox(std::move(rows)) | ftxui::vscroll_indicator | ftxui::yframe | ftxui::flex;
 }
 
 ftxui::Element render_titled_border(ftxui::Element title,
