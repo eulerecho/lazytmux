@@ -217,6 +217,7 @@ bool App::handle_key(const ui::Key& key, std::int64_t now_ms) {
     const auto previous_session = state_.selected_session();
     const auto previous_window = state_.selected_window();
     const auto previous_pane = state_.selected_pane();
+    const auto previous_snapshot_revision = snapshots_.revision();
     const bool handled = shell_.handle_key(selection_navigation_key(key), now_ms);
     if (previous_session != state_.selected_session()) {
         (void)refresh_selection_dependents(PanelKind::kSessions);
@@ -228,6 +229,9 @@ bool App::handle_key(const ui::Key& key, std::int64_t now_ms) {
     }
     if (previous_pane != state_.selected_pane()) {
         (void)refresh_selection_dependents(PanelKind::kPanes);
+        return true;
+    }
+    if (previous_snapshot_revision != snapshots_.revision()) {
         return true;
     }
     return handled;
@@ -555,17 +559,17 @@ Result<void> App::dispatch_app_action(const actions::Action& action, std::int64_
                 return dispatch_app_action(actions::TogglePaneZoom{.pane = *state_.selected_pane()},
                                            now_ms);
             } else if constexpr (std::is_same_v<T, actions::RestoreSelectedSnapshot>) {
-                if (!snapshots_.selected_snapshot().has_value()) {
+                auto selected = snapshots_.selected_snapshot();
+                if (!selected.has_value()) {
                     return fail_app_action("No selected snapshot", now_ms);
                 }
-                return dispatch_app_action(
-                    actions::RestoreSnapshot{.path = *snapshots_.selected_snapshot()}, now_ms);
+                return dispatch_app_action(actions::RestoreSnapshot{.path = *selected}, now_ms);
             } else if constexpr (std::is_same_v<T, actions::DeleteSelectedSnapshot>) {
-                if (!snapshots_.selected_snapshot().has_value()) {
+                auto selected = snapshots_.selected_snapshot();
+                if (!selected.has_value()) {
                     return fail_app_action("No selected snapshot", now_ms);
                 }
-                return dispatch_app_action(
-                    actions::DeleteSnapshot{.path = *snapshots_.selected_snapshot()}, now_ms);
+                return dispatch_app_action(actions::DeleteSnapshot{.path = *selected}, now_ms);
             } else {
                 return dispatch_handler_action(action, std::nullopt, now_ms);
             }

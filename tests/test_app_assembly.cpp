@@ -511,6 +511,7 @@ TEST(AppAssemblyTest, PanelKeybindsOpenSnapshotConfirmations) {
     ASSERT_TRUE(app.refresh_all().has_value());
 
     EXPECT_TRUE(app.handle_key(ui::Key::character('5'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::character('l'), 105));
     EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 110));
     EXPECT_NE(render_to_string(app).find("Restore snapshot"), std::string::npos);
 
@@ -518,6 +519,7 @@ TEST(AppAssemblyTest, PanelKeybindsOpenSnapshotConfirmations) {
     auto delete_app = make_app(delete_fake);
     ASSERT_TRUE(delete_app.refresh_all().has_value());
     EXPECT_TRUE(delete_app.handle_key(ui::Key::character('5'), 120));
+    EXPECT_TRUE(delete_app.handle_key(ui::Key::character('l'), 125));
     EXPECT_TRUE(delete_app.handle_key(ui::Key::character('x'), 130));
     EXPECT_NE(render_to_string(delete_app).find("Delete snapshot"), std::string::npos);
 }
@@ -545,9 +547,10 @@ TEST(AppAssemblyTest, SnapshotRestoreCompletionIsPublishedOnTick) {
     ASSERT_TRUE(app.refresh_all().has_value());
 
     EXPECT_TRUE(app.handle_key(ui::Key::character('5'), 100));
-    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 110));
-    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kArrowRight), 120));
-    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 130));
+    EXPECT_TRUE(app.handle_key(ui::Key::character('l'), 110));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 120));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kArrowRight), 130));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 140));
     app.tick(140);
 
     ASSERT_EQ(restored.size(), 1U);

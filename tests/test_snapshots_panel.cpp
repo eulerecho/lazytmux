@@ -71,6 +71,10 @@ TEST(SnapshotsPanelTest, RefreshPreservesNewestFirstOrderFromLister) {
     ASSERT_TRUE(result.has_value()) << result.error().display();
     ASSERT_EQ(state.snapshots().size(), 2U);
     EXPECT_EQ(state.snapshots()[0].path.filename(), "new.txt");
+    EXPECT_FALSE(panel.selected_snapshot().has_value());
+
+    (void)panel.handle_key(ui::Key::character('l'));
+
     ASSERT_TRUE(panel.selected_snapshot().has_value());
     EXPECT_EQ(panel.selected_snapshot()->filename(), "new.txt");
 }
@@ -133,6 +137,13 @@ TEST(SnapshotsPanelTest, NavigationUpdatesLocalSelection) {
     (void)panel.handle_key(ui::Key::named(ui::KeyCode::kArrowDown));
 
     ASSERT_TRUE(panel.selected_snapshot().has_value());
+    EXPECT_EQ(panel.selected_snapshot()->filename(), "new.txt");
+
+    (void)panel.handle_key(ui::Key::named(ui::KeyCode::kArrowDown));
+    EXPECT_FALSE(panel.selected_snapshot().has_value());
+
+    (void)panel.handle_key(ui::Key::named(ui::KeyCode::kArrowDown));
+    ASSERT_TRUE(panel.selected_snapshot().has_value());
     EXPECT_EQ(panel.selected_snapshot()->filename(), "old.txt");
 }
 
@@ -164,6 +175,42 @@ TEST(SnapshotsPanelTest, RenderGroupsSnapshotsByDateAndShowsSessionWindows) {
     EXPECT_NE(rendered.find("1 snapshot"), std::string::npos);
 }
 
+TEST(SnapshotsPanelTest, DateHeadersDrillBackAndFold) {
+    AppState state;
+    state.replace_snapshots({
+        snapshot("/tmp/tmux_resurrect_20260503T120000.txt",
+                 ts_at(3, 12, 0, 0),
+                 {"dev"},
+                 {{"dev", "editor"}}),
+        snapshot("/tmp/tmux_resurrect_20260503T114500.txt",
+                 ts_at(3, 11, 45, 0),
+                 {"dev"},
+                 {{"dev", "codex"}}),
+    });
+    SnapshotsPanel panel{state};
+
+    EXPECT_FALSE(panel.selected_snapshot().has_value());
+
+    (void)panel.handle_key(ui::Key::character('l'));
+    ASSERT_TRUE(panel.selected_snapshot().has_value());
+    EXPECT_EQ(panel.selected_snapshot()->filename(), "tmux_resurrect_20260503T120000.txt");
+
+    (void)panel.handle_key(ui::Key::character('h'));
+    EXPECT_FALSE(panel.selected_snapshot().has_value());
+
+    (void)panel.handle_key(ui::Key::character('h'));
+    auto rendered = render_to_string(panel.render_body(true), 120, 8);
+    EXPECT_NE(rendered.find("2026-05-03"), std::string::npos);
+    EXPECT_NE(rendered.find("2 snapshots"), std::string::npos);
+    EXPECT_EQ(rendered.find("12:00:00"), std::string::npos);
+    EXPECT_EQ(rendered.find("11:45:00"), std::string::npos);
+
+    (void)panel.handle_key(ui::Key::character('l'));
+    rendered = render_to_string(panel.render_body(true), 120, 8);
+    EXPECT_NE(rendered.find("12:00:00"), std::string::npos);
+    EXPECT_NE(rendered.find("11:45:00"), std::string::npos);
+}
+
 TEST(SnapshotsPanelTest, RenderScrollsSelectedSnapshotIntoView) {
     AppState state;
     std::vector<snapshots::Snapshot> snapshots;
@@ -175,7 +222,7 @@ TEST(SnapshotsPanelTest, RenderScrollsSelectedSnapshotIntoView) {
     state.replace_snapshots(std::move(snapshots));
     SnapshotsPanel panel{state};
 
-    for (int index = 0; index < 20; ++index) {
+    for (int index = 0; index < 21; ++index) {
         (void)panel.handle_key(ui::Key::named(ui::KeyCode::kArrowDown));
     }
     const auto rendered = render_to_string(panel.render_body(true), 80, 6);

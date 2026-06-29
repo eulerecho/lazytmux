@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <filesystem>
 #include <format>
+#include <iterator>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -15,9 +18,38 @@ namespace {
 
 constexpr PanelKind kPanel = PanelKind::kSnapshots;
 constexpr int kPageRows = 8;
+constexpr std::string_view kDateRowPrefix = "date:";
+constexpr std::string_view kSnapshotRowPrefix = "snapshot:";
+
+enum class SnapshotRowKind {
+    kDate,
+    kSnapshot,
+};
+
+struct SnapshotRow {
+    SnapshotRowKind kind{};
+    std::string id;
+    std::string date;
+    const snapshots::Snapshot* snapshot{};
+    snapshots::Timestamp timestamp{};
+    std::size_t group_count{};
+    bool expanded{};
+};
 
 bool is_filter_entry_key(const ui::Key& key) {
     return key == ui::Key::character('/') || key == ui::Key::character('f');
+}
+
+bool is_drill_key(const ui::Key& key) {
+    return key == ui::Key::character('l') || key == ui::Key::named(ui::KeyCode::kArrowRight);
+}
+
+bool is_back_key(const ui::Key& key) {
+    return key == ui::Key::character('h') || key == ui::Key::named(ui::KeyCode::kArrowLeft);
+}
+
+bool is_toggle_key(const ui::Key& key) {
+    return key == ui::Key::character(' ');
 }
 
 std::string snapshot_filter_text(const snapshots::Snapshot& snapshot) {
@@ -45,6 +77,14 @@ std::string time_label(const snapshots::Timestamp& timestamp) {
 
 std::string count_label(std::size_t count, std::string_view singular, std::string_view plural) {
     return std::format("{} {}", count, count == 1U ? singular : plural);
+}
+
+std::string date_row_id(std::string_view date) {
+    return std::string{kDateRowPrefix} + std::string{date};
+}
+
+std::string snapshot_row_id(const std::filesystem::path& path) {
+    return std::string{kSnapshotRowPrefix} + path.string();
 }
 
 struct SessionDetail {
@@ -109,13 +149,58 @@ std::size_t group_size(std::span<const ui::FilteredItem<snapshots::Snapshot>> ro
     return count;
 }
 
-ftxui::Element render_date_header(const snapshots::Timestamp& timestamp, std::size_t count) {
-    return ftxui::hbox({
-               ftxui::text("v ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
-               ftxui::text(date_label(timestamp) + " ") | ftxui::bold,
-               ftxui::text(count_label(count, "snapshot", "snapshots")) | ftxui::dim,
-           }) |
-           ftxui::color(ftxui::Color::GreenLight);
+std::vector<SnapshotRow> visible_rows(
+    std::span<const ui::FilteredItem<snapshots::Snapshot>> snapshots,
+    const std::set<std::string>& collapsed_dates) {
+    std::vector<SnapshotRow> rows;
+    rows.reserve(snapshots.size() * 2U);
+    for (std::size_t index = 0; index < snapshots.size(); ++index) {
+        const auto& snapshot = *snapshots[index].item;
+        const auto date = date_label(snapshot.timestamp);
+        const bool new_group =
+            index == 0U || date_label(snapshots[index - 1U].item->timestamp) != date;
+        const bool expanded = !collapsed_dates.contains(date);
+        if (new_group) {
+            rows.push_back(SnapshotRow{
+                .kind = SnapshotRowKind::kDate,
+                .id = date_row_id(date),
+                .date = date,
+                .snapshot = nullptr,
+                .timestamp = snapshot.timestamp,
+                .group_count = group_size(snapshots, index),
+                .expanded = expanded,
+            });
+        }
+        if (!expanded) {
+            continue;
+        }
+        rows.push_back(SnapshotRow{
+            .kind = SnapshotRowKind::kSnapshot,
+            .id = snapshot_row_id(snapshot.path),
+            .date = date,
+            .snapshot = &snapshot,
+            .timestamp = snapshot.timestamp,
+            .group_count = 0,
+            .expanded = true,
+        });
+    }
+    return rows;
+}
+
+ftxui::Element render_date_header(const SnapshotRow& row, bool selected, bool focused) {
+    auto line = ftxui::hbox({
+        ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
+        ftxui::text(row.expanded ? "v " : "> ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
+        ftxui::text(row.date + " ") | ftxui::bold,
+        ftxui::text(count_label(row.group_count, "snapshot", "snapshots")) | ftxui::dim,
+    });
+    if (selected && focused) {
+        line = std::move(line) | ftxui::inverted;
+    }
+    if (selected) {
+        line = std::move(line) | ftxui::focus;
+    }
+    return std::move(line) | ftxui::color(ftxui::Color::GreenLight);
 }
 
 ftxui::Element render_snapshot_row(const snapshots::Snapshot& snapshot,
@@ -205,6 +290,18 @@ std::optional<ui::Action> SnapshotsPanel::handle_key(const ui::Key& key) {
         (void)jump_selection(true);
         return std::nullopt;
     }
+    if (is_drill_key(key)) {
+        (void)drill_selection();
+        return std::nullopt;
+    }
+    if (is_back_key(key)) {
+        (void)back_selection();
+        return std::nullopt;
+    }
+    if (is_toggle_key(key)) {
+        (void)toggle_selected_group();
+        return std::nullopt;
+    }
     return std::nullopt;
 }
 
@@ -217,6 +314,7 @@ ftxui::Element SnapshotsPanel::render(bool focused) const {
 
 ftxui::Element SnapshotsPanel::render_body(bool focused) const {
     const auto visible = visible_snapshots();
+    const auto snapshot_rows = visible_rows(visible, collapsed_dates_);
     std::vector<ftxui::Element> rows;
 
     if (visible.empty()) {
@@ -224,17 +322,15 @@ ftxui::Element SnapshotsPanel::render_body(bool focused) const {
             ftxui::text(state_->snapshots().empty() ? "No snapshots" : "No matching snapshots") |
             ftxui::center);
     } else {
-        rows.reserve(visible.size());
-        for (std::size_t index = 0; index < visible.size(); ++index) {
-            const auto& row = visible[index];
-            const auto& snapshot = *row.item;
-            if (index == 0U ||
-                date_label(visible[index - 1U].item->timestamp) != date_label(snapshot.timestamp)) {
-                rows.push_back(render_date_header(snapshot.timestamp, group_size(visible, index)));
+        rows.reserve(snapshot_rows.size());
+        const auto selected = selection_.selected();
+        for (const auto& row : snapshot_rows) {
+            const bool selected_row = selected.has_value() && *selected == row.id;
+            if (row.kind == SnapshotRowKind::kDate) {
+                rows.push_back(render_date_header(row, selected_row, focused));
+                continue;
             }
-            const bool selected =
-                selected_snapshot().has_value() && *selected_snapshot() == snapshot.path;
-            rows.push_back(render_snapshot_row(snapshot, selected, focused));
+            rows.push_back(render_snapshot_row(*row.snapshot, selected_row, focused));
         }
     }
 
@@ -258,55 +354,144 @@ std::vector<ui::FilteredItem<snapshots::Snapshot>> SnapshotsPanel::visible_snaps
         });
 }
 
-const std::optional<std::filesystem::path>& SnapshotsPanel::selected_snapshot() const noexcept {
-    return selection_.selected();
+std::optional<std::filesystem::path> SnapshotsPanel::selected_snapshot() const {
+    const auto selected = selection_.selected();
+    if (!selected.has_value()) {
+        return std::nullopt;
+    }
+    for (const auto& row : visible_rows(visible_snapshots(), collapsed_dates_)) {
+        if (row.id == *selected && row.snapshot != nullptr) {
+            return row.snapshot->path;
+        }
+    }
+    return std::nullopt;
+}
+
+std::uint64_t SnapshotsPanel::revision() const noexcept {
+    return revision_;
 }
 
 bool SnapshotsPanel::move_selection(int delta, bool wrap) {
-    const auto visible = visible_snapshots();
-    if (visible.empty()) {
-        return false;
+    const auto before = selection_.selected();
+    const bool moved = selection_.page(delta, wrap);
+    if (before != selection_.selected()) {
+        ++revision_;
     }
-
-    auto index = 0;
-    if (selected_snapshot().has_value()) {
-        const auto it = std::ranges::find_if(
-            visible, [&](const auto& row) { return row.item->path == *selected_snapshot(); });
-        if (it != visible.end()) {
-            index = static_cast<int>(std::distance(visible.begin(), it));
-        }
-    }
-
-    const auto size = static_cast<int>(visible.size());
-    auto next = index + delta;
-    if (wrap) {
-        next %= size;
-        if (next < 0) {
-            next += size;
-        }
-    } else {
-        next = std::clamp(next, 0, size - 1);
-    }
-    return selection_.select(visible[static_cast<std::size_t>(next)].item->path);
+    return moved;
 }
 
 bool SnapshotsPanel::jump_selection(bool last) {
-    const auto visible = visible_snapshots();
-    if (visible.empty()) {
+    const auto before = selection_.selected();
+    const bool moved = last ? selection_.end() : selection_.home();
+    if (before != selection_.selected()) {
+        ++revision_;
+    }
+    return moved;
+}
+
+bool SnapshotsPanel::drill_selection() {
+    const auto selected = selection_.selected();
+    if (!selected.has_value()) {
         return false;
     }
-    const auto& row = last ? visible.back() : visible.front();
-    return selection_.select(row.item->path);
+
+    const auto rows = visible_rows(visible_snapshots(), collapsed_dates_);
+    const auto it =
+        std::ranges::find_if(rows, [&](const SnapshotRow& row) { return row.id == *selected; });
+    if (it == rows.end() || it->kind != SnapshotRowKind::kDate) {
+        return false;
+    }
+
+    if (!it->expanded) {
+        collapsed_dates_.erase(it->date);
+        ++revision_;
+        repair_selection();
+        (void)select_row(it->id);
+        return true;
+    }
+
+    for (auto child = std::next(it); child != rows.end(); ++child) {
+        if (child->kind == SnapshotRowKind::kDate) {
+            break;
+        }
+        if (child->kind == SnapshotRowKind::kSnapshot) {
+            return select_row(child->id);
+        }
+    }
+    return false;
+}
+
+bool SnapshotsPanel::back_selection() {
+    const auto selected = selection_.selected();
+    if (!selected.has_value()) {
+        return false;
+    }
+
+    const auto rows = visible_rows(visible_snapshots(), collapsed_dates_);
+    const auto it =
+        std::ranges::find_if(rows, [&](const SnapshotRow& row) { return row.id == *selected; });
+    if (it == rows.end()) {
+        return false;
+    }
+
+    if (it->kind == SnapshotRowKind::kSnapshot) {
+        return select_row(date_row_id(it->date));
+    }
+    if (it->expanded) {
+        collapsed_dates_.insert(it->date);
+        ++revision_;
+        repair_selection();
+        (void)select_row(it->id);
+        return true;
+    }
+    return false;
+}
+
+bool SnapshotsPanel::toggle_selected_group() {
+    const auto selected = selection_.selected();
+    if (!selected.has_value()) {
+        return false;
+    }
+
+    const auto rows = visible_rows(visible_snapshots(), collapsed_dates_);
+    const auto it =
+        std::ranges::find_if(rows, [&](const SnapshotRow& row) { return row.id == *selected; });
+    if (it == rows.end() || it->kind != SnapshotRowKind::kDate) {
+        return false;
+    }
+    if (it->expanded) {
+        collapsed_dates_.insert(it->date);
+    } else {
+        collapsed_dates_.erase(it->date);
+    }
+    ++revision_;
+    repair_selection();
+    (void)select_row(it->id);
+    return true;
+}
+
+bool SnapshotsPanel::select_row(const std::string& id) {
+    const auto before = selection_.selected();
+    const bool selected = selection_.select(id);
+    if (selected && before != selection_.selected()) {
+        ++revision_;
+    }
+    return selected;
 }
 
 void SnapshotsPanel::repair_selection() {
-    std::vector<std::filesystem::path> paths;
-    const auto visible = visible_snapshots();
-    paths.reserve(visible.size());
-    for (const auto& row : visible) {
-        paths.push_back(row.item->path);
+    std::vector<std::string> ids;
+    const auto rows = visible_rows(visible_snapshots(), collapsed_dates_);
+    ids.reserve(rows.size());
+    for (const auto& row : rows) {
+        ids.push_back(row.id);
     }
-    selection_.replace(std::move(paths));
+
+    const auto before = selection_.selected();
+    selection_.replace(std::move(ids));
+    if (before != selection_.selected()) {
+        ++revision_;
+    }
 }
 
 ftxui::Element SnapshotsPanel::render_footer() const {
