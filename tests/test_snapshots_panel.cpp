@@ -36,6 +36,20 @@ snapshots::Timestamp ts(std::uint8_t day) {
     };
 }
 
+snapshots::Timestamp ts_at(std::uint8_t day,
+                           std::uint8_t hour,
+                           std::uint8_t minute,
+                           std::uint8_t second) {
+    return snapshots::Timestamp{
+        .year = 2026,
+        .month = 5,
+        .day = day,
+        .hour = hour,
+        .minute = minute,
+        .second = second,
+    };
+}
+
 std::string render_to_string(ftxui::Element element, int width = 100, int height = 30) {
     auto screen =
         ftxui::Screen::Create(ftxui::Dimension::Fixed(width), ftxui::Dimension::Fixed(height));
@@ -120,6 +134,34 @@ TEST(SnapshotsPanelTest, NavigationUpdatesLocalSelection) {
 
     ASSERT_TRUE(panel.selected_snapshot().has_value());
     EXPECT_EQ(panel.selected_snapshot()->filename(), "old.txt");
+}
+
+TEST(SnapshotsPanelTest, RenderGroupsSnapshotsByDateAndShowsSessionWindows) {
+    AppState state;
+    state.replace_snapshots({
+        snapshot("/tmp/tmux_resurrect_20260503T120000.txt",
+                 ts_at(3, 12, 0, 0),
+                 {"dev", "ops"},
+                 {{"dev", "editor"}, {"dev", "logs"}, {"ops", "shell"}}),
+        snapshot("/tmp/tmux_resurrect_20260503T114500.txt",
+                 ts_at(3, 11, 45, 0),
+                 {"dev"},
+                 {{"dev", "codex"}}),
+        snapshot("/tmp/tmux_resurrect_20260502T210000.txt",
+                 ts_at(2, 21, 0, 0),
+                 {"notes"},
+                 {{"notes", "scratch"}}),
+    });
+    SnapshotsPanel panel{state};
+
+    const auto rendered = render_to_string(panel.render_body(true), 140, 12);
+
+    EXPECT_NE(rendered.find("2026-05-03"), std::string::npos);
+    EXPECT_NE(rendered.find("2 snapshots"), std::string::npos);
+    EXPECT_NE(rendered.find("12:00:00"), std::string::npos);
+    EXPECT_NE(rendered.find("2s/3w dev: editor,logs; ops: shell"), std::string::npos);
+    EXPECT_NE(rendered.find("2026-05-02"), std::string::npos);
+    EXPECT_NE(rendered.find("1 snapshot"), std::string::npos);
 }
 
 TEST(SnapshotsPanelTest, RenderScrollsSelectedSnapshotIntoView) {

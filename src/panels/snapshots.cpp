@@ -1,9 +1,13 @@
 #include <lazytmux/panels/snapshots.hpp>
-#include <lazytmux/snapshots/ops.hpp>
 
 #include <algorithm>
+#include <cstddef>
+#include <format>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace lazytmux::panels {
 
@@ -29,6 +33,106 @@ std::string snapshot_filter_text(const snapshots::Snapshot& snapshot) {
         out += window;
     }
     return out;
+}
+
+std::string date_label(const snapshots::Timestamp& timestamp) {
+    return std::format("{:04d}-{:02d}-{:02d}", timestamp.year, timestamp.month, timestamp.day);
+}
+
+std::string time_label(const snapshots::Timestamp& timestamp) {
+    return std::format("{:02d}:{:02d}:{:02d}", timestamp.hour, timestamp.minute, timestamp.second);
+}
+
+std::string count_label(std::size_t count, std::string_view singular, std::string_view plural) {
+    return std::format("{} {}", count, count == 1U ? singular : plural);
+}
+
+struct SessionDetail {
+    std::string name;
+    std::vector<std::string> windows;
+};
+
+SessionDetail& find_or_add_session(std::vector<SessionDetail>& details, std::string_view name) {
+    const auto it = std::ranges::find_if(
+        details, [&](const SessionDetail& detail) { return detail.name == name; });
+    if (it != details.end()) {
+        return *it;
+    }
+    details.push_back(SessionDetail{.name = std::string{name}, .windows = {}});
+    return details.back();
+}
+
+std::string session_window_summary(const snapshots::Snapshot& snapshot) {
+    std::vector<SessionDetail> details;
+    details.reserve(snapshot.session_names.size());
+    for (const auto& session : snapshot.session_names) {
+        (void)find_or_add_session(details, session);
+    }
+    for (const auto& [session, window] : snapshot.windows) {
+        find_or_add_session(details, session).windows.push_back(window);
+    }
+
+    std::string out = std::format("{}s/{}w", snapshot.session_count, snapshot.window_count);
+    for (std::size_t index = 0; index < details.size(); ++index) {
+        const auto& detail = details[index];
+        out += index == 0U ? " " : "; ";
+        out += detail.name;
+        if (detail.windows.empty()) {
+            continue;
+        }
+        out += ": ";
+        for (std::size_t window_index = 0; window_index < detail.windows.size(); ++window_index) {
+            if (window_index != 0U) {
+                out += ",";
+            }
+            out += detail.windows[window_index];
+        }
+    }
+    return out;
+}
+
+std::string snapshot_row_text(const snapshots::Snapshot& snapshot) {
+    return time_label(snapshot.timestamp) + "  " + session_window_summary(snapshot) + "  " +
+           snapshot.path.filename().string();
+}
+
+std::size_t group_size(std::span<const ui::FilteredItem<snapshots::Snapshot>> rows,
+                       std::size_t first) {
+    const auto date = date_label(rows[first].item->timestamp);
+    std::size_t count = 0;
+    for (std::size_t index = first; index < rows.size(); ++index) {
+        if (date_label(rows[index].item->timestamp) != date) {
+            break;
+        }
+        ++count;
+    }
+    return count;
+}
+
+ftxui::Element render_date_header(const snapshots::Timestamp& timestamp, std::size_t count) {
+    return ftxui::hbox({
+               ftxui::text("v ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
+               ftxui::text(date_label(timestamp) + " ") | ftxui::bold,
+               ftxui::text(count_label(count, "snapshot", "snapshots")) | ftxui::dim,
+           }) |
+           ftxui::color(ftxui::Color::GreenLight);
+}
+
+ftxui::Element render_snapshot_row(const snapshots::Snapshot& snapshot,
+                                   bool selected,
+                                   bool focused) {
+    auto line = ftxui::hbox({
+        ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
+        ftxui::text("  "),
+        ftxui::text(snapshot_row_text(snapshot)) | ftxui::flex,
+    });
+    if (selected && focused) {
+        line = std::move(line) | ftxui::inverted;
+    }
+    if (selected) {
+        line = std::move(line) | ftxui::focus;
+    }
+    return line;
 }
 
 std::string restore_status_text(const SnapshotRestoreState& state) {
@@ -121,23 +225,16 @@ ftxui::Element SnapshotsPanel::render_body(bool focused) const {
             ftxui::center);
     } else {
         rows.reserve(visible.size());
-        for (const auto& row : visible) {
+        for (std::size_t index = 0; index < visible.size(); ++index) {
+            const auto& row = visible[index];
             const auto& snapshot = *row.item;
+            if (index == 0U ||
+                date_label(visible[index - 1U].item->timestamp) != date_label(snapshot.timestamp)) {
+                rows.push_back(render_date_header(snapshot.timestamp, group_size(visible, index)));
+            }
             const bool selected =
                 selected_snapshot().has_value() && *selected_snapshot() == snapshot.path;
-            auto line = ftxui::hbox({
-                ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
-                ftxui::text(snapshots::snapshot_label(snapshot)) | ftxui::flex,
-                ftxui::text(snapshot.path.filename().string()) |
-                    ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, 36),
-            });
-            if (selected && focused) {
-                line = std::move(line) | ftxui::inverted;
-            }
-            if (selected) {
-                line = std::move(line) | ftxui::focus;
-            }
-            rows.push_back(std::move(line));
+            rows.push_back(render_snapshot_row(snapshot, selected, focused));
         }
     }
 
