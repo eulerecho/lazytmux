@@ -367,6 +367,19 @@ std::optional<std::filesystem::path> SnapshotsPanel::selected_snapshot() const {
     return std::nullopt;
 }
 
+std::optional<std::string> SnapshotsPanel::selected_date() const {
+    const auto selected = selection_.selected();
+    if (!selected.has_value()) {
+        return std::nullopt;
+    }
+    for (const auto& row : visible_rows(visible_snapshots(), collapsed_dates_)) {
+        if (row.id == *selected) {
+            return row.date;
+        }
+    }
+    return std::nullopt;
+}
+
 std::uint64_t SnapshotsPanel::revision() const noexcept {
     return revision_;
 }

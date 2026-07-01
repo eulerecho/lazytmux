@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -80,8 +81,9 @@ ftxui::Element render_status_summary(const AppState& state) {
     return ftxui::vbox(std::move(rows));
 }
 
-ui::PanelLayoutRenderer lazygit_panel_layout() {
-    return [](std::vector<ui::RenderedPanel> panels) {
+ui::PanelLayoutRenderer lazygit_panel_layout(std::function<std::string()> main_title_provider) {
+    return [main_title_provider =
+                std::move(main_title_provider)](std::vector<ui::RenderedPanel> panels) {
         auto take = [&](std::string_view id) -> ftxui::Element {
             const auto it = std::ranges::find_if(
                 panels, [&](const ui::RenderedPanel& panel) { return panel.id.as_str() == id; });
@@ -139,10 +141,15 @@ ui::PanelLayoutRenderer lazygit_panel_layout() {
                        }) |
                        ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 44);
 
+        auto main_title = main_title_provider ? main_title_provider() : std::string{"Pane Capture"};
+        if (main_title.empty()) {
+            main_title = "Pane Capture";
+        }
+
         return ftxui::vbox({
             ftxui::hbox({
                 std::move(sidebar),
-                windowed("[0]-Pane Capture", "main") | ftxui::flex,
+                windowed("[0]-" + main_title, "main") | ftxui::flex,
             }) | ftxui::flex,
             std::move(footer),
         });
@@ -322,10 +329,11 @@ void App::register_panels() {
     });
     shell_.register_panel(ui::PanelSpec{
         .id = ui::PanelId{"main"},
-        .render = [this](bool) { return main_view_.render_body(); },
+        .render = [this](bool) { return main_view_.render_body(main_view_context()); },
         .handle_key = [](const ui::Key&) -> std::optional<ui::Action> { return std::nullopt; },
     });
-    shell_.set_panel_layout(lazygit_panel_layout());
+    shell_.set_panel_layout(
+        lazygit_panel_layout([this] { return main_view_.title(main_view_context()); }));
 }
 
 ui::KeyScope App::active_scope() const {
@@ -456,6 +464,19 @@ Result<void> App::refresh_selection_dependents(PanelKind changed_panel) {
         return std::unexpected(std::move(*first_error));
     }
     return {};
+}
+
+views::MainViewContext App::main_view_context() const {
+    auto context = views::MainViewContext{
+        .source = focused_panel_kind().value_or(PanelKind::kMain),
+        .snapshot_path = std::nullopt,
+        .snapshot_date = std::nullopt,
+    };
+    if (context.source == PanelKind::kSnapshots) {
+        context.snapshot_path = snapshots_.selected_snapshot();
+        context.snapshot_date = snapshots_.selected_date();
+    }
+    return context;
 }
 
 Result<void> App::dispatch_app_action(const actions::Action& action, std::int64_t now_ms) {

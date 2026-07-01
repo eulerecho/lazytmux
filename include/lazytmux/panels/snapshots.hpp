@@ -33,6 +33,7 @@ public:
     [[nodiscard]] ftxui::Element render_body(bool focused) const;
     [[nodiscard]] std::vector<ui::FilteredItem<snapshots::Snapshot>> visible_snapshots() const;
     [[nodiscard]] std::optional<std::filesystem::path> selected_snapshot() const;
+    [[nodiscard]] std::optional<std::string> selected_date() const;
     [[nodiscard]] std::uint64_t revision() const noexcept;
 
 private:

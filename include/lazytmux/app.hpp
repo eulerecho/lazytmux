@@ -73,6 +73,7 @@ private:
     [[nodiscard]] bool focus_related_panel(const ui::Key& key);
     [[nodiscard]] ui::Key selection_navigation_key(const ui::Key& key) const;
     [[nodiscard]] Result<void> refresh_selection_dependents(PanelKind changed_panel);
+    [[nodiscard]] views::MainViewContext main_view_context() const;
 
     [[nodiscard]] Result<void> dispatch_app_action(const actions::Action& action,
                                                    std::int64_t now_ms);

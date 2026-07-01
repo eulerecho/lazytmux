@@ -1,10 +1,13 @@
 #include <lazytmux/views/main.hpp>
 
 #include <deque>
+#include <filesystem>
 #include <ftxui/screen/screen.hpp>
 #include <gtest/gtest.h>
+#include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace lazytmux::views {
@@ -38,6 +41,46 @@ tmux::Pane pane(std::string id, std::string window_id = "@1") {
         .command = "nvim",
         .current_path = "/repo",
         .active = true,
+    };
+}
+
+tmux::Session session(std::string name = "dev") {
+    return tmux::Session{
+        .id = tmux::SessionId::from_validated("$1"),
+        .name = tmux::SessionName::from_validated(std::move(name)),
+        .windows = 1,
+        .attached = true,
+        .last_activity_unix = 100,
+    };
+}
+
+tmux::Window window(std::string id = "@1") {
+    return tmux::Window{
+        .session = tmux::SessionName::from_validated("dev"),
+        .index = 0,
+        .id = tmux::WindowId::from_validated(std::move(id)),
+        .name = "editor",
+        .active = true,
+        .panes = 1,
+    };
+}
+
+snapshots::Snapshot snapshot(std::filesystem::path path) {
+    return snapshots::Snapshot{
+        .path = std::move(path),
+        .timestamp =
+            snapshots::Timestamp{
+                .year = 2026,
+                .month = 5,
+                .day = 3,
+                .hour = 15,
+                .minute = 0,
+                .second = 0,
+            },
+        .session_count = 1,
+        .window_count = 1,
+        .session_names = {"dev"},
+        .windows = {{"dev", "editor"}},
     };
 }
 
@@ -120,6 +163,44 @@ TEST(MainViewTest, CurrentPaneDoesNotCaptureItself) {
     EXPECT_EQ(view.capture_count(), 0U);
     const auto rendered = render_to_string(view.render(true));
     EXPECT_NE(rendered.find("Current lazytmux pane"), std::string::npos);
+}
+
+TEST(MainViewTest, SessionContextRendersOverview) {
+    AppState state;
+    state.replace_sessions({session()});
+    state.replace_windows({window()});
+    state.replace_panes({pane("%1")});
+    MainView view{state};
+
+    const auto rendered = render_to_string(view.render(true,
+                                                       MainViewContext{
+                                                           .source = PanelKind::kSessions,
+                                                           .snapshot_path = std::nullopt,
+                                                           .snapshot_date = std::nullopt,
+                                                       }));
+
+    EXPECT_NE(rendered.find("Session Overview"), std::string::npos);
+    EXPECT_NE(rendered.find("dev"), std::string::npos);
+    EXPECT_NE(rendered.find("0:editor"), std::string::npos);
+    EXPECT_NE(rendered.find("nvim"), std::string::npos);
+}
+
+TEST(MainViewTest, SnapshotContextRendersSnapshotTree) {
+    AppState state;
+    const auto path = std::filesystem::path{"/tmp/tmux_resurrect_20260503T150000.txt"};
+    state.replace_snapshots({snapshot(path)});
+    MainView view{state};
+
+    const auto rendered = render_to_string(view.render(true,
+                                                       MainViewContext{
+                                                           .source = PanelKind::kSnapshots,
+                                                           .snapshot_path = path,
+                                                           .snapshot_date = "2026-05-03",
+                                                       }));
+
+    EXPECT_NE(rendered.find("Snapshot Overview"), std::string::npos);
+    EXPECT_NE(rendered.find("tmux_resurrect_20260503T150000.txt"), std::string::npos);
+    EXPECT_NE(rendered.find("editor"), std::string::npos);
 }
 
 TEST(MainViewTest, CapturedRowsStayInsideViewport) {

@@ -174,7 +174,8 @@ TEST(AppAssemblyTest, RefreshAllPopulatesAndRendersPanels) {
     EXPECT_NE(rendered.find("Windows"), std::string::npos);
     EXPECT_NE(rendered.find("Panes"), std::string::npos);
     EXPECT_NE(rendered.find("Snapshots"), std::string::npos);
-    EXPECT_NE(rendered.find("ready"), std::string::npos);
+    EXPECT_NE(rendered.find("Session Overview"), std::string::npos);
+    EXPECT_NE(rendered.find("editor"), std::string::npos);
 }
 
 TEST(AppAssemblyTest, UsesLazygitPanelLayout) {
@@ -186,11 +187,11 @@ TEST(AppAssemblyTest, UsesLazygitPanelLayout) {
 
     EXPECT_NE(rendered.find("[1]-Status"), std::string::npos);
     EXPECT_NE(rendered.find("[2]-Sessions"), std::string::npos);
-    EXPECT_NE(rendered.find("[0]-Pane Capture"), std::string::npos);
+    EXPECT_NE(rendered.find("[0]-Session Overview"), std::string::npos);
     EXPECT_NE(rendered.find("Focus: tab/0-5"), std::string::npos);
 
     const auto sessions_column = first_column_of(rendered, "[2]-Sessions");
-    const auto capture_column = first_column_of(rendered, "[0]-Pane Capture");
+    const auto capture_column = first_column_of(rendered, "[0]-Session Overview");
     ASSERT_TRUE(sessions_column.has_value());
     ASSERT_TRUE(capture_column.has_value());
     EXPECT_LT(*sessions_column, 5U);
@@ -285,7 +286,40 @@ TEST(AppAssemblyTest, SessionNavigationRefreshesDependentPanels) {
     const auto rendered = render_to_string(app, 160, 40);
     EXPECT_NE(rendered.find("logs"), std::string::npos);
     EXPECT_NE(rendered.find("tail"), std::string::npos);
-    EXPECT_NE(rendered.find("ops capture"), std::string::npos);
+    EXPECT_NE(rendered.find("Session Overview"), std::string::npos);
+}
+
+TEST(AppAssemblyTest, ContextualMainPanelSwitchesBetweenOverviewAndCapture) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    auto rendered = render_to_string(app, 160, 40);
+    EXPECT_NE(rendered.find("[0]-Session Overview"), std::string::npos);
+    EXPECT_NE(rendered.find("windows"), std::string::npos);
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('4'), 100));
+    rendered = render_to_string(app, 160, 40);
+    EXPECT_NE(rendered.find("[0]-Pane Capture"), std::string::npos);
+    EXPECT_NE(rendered.find("ready"), std::string::npos);
+}
+
+TEST(AppAssemblyTest, ContextualMainPanelShowsSnapshotDateAndSnapshotViews) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('5'), 100));
+    auto rendered = render_to_string(app, 160, 40);
+    EXPECT_NE(rendered.find("[0]-Snapshot Group"), std::string::npos);
+    EXPECT_NE(rendered.find("latest snapshot"), std::string::npos);
+    EXPECT_NE(rendered.find("dev"), std::string::npos);
+
+    EXPECT_TRUE(app.handle_key(ui::Key::character('l'), 110));
+    rendered = render_to_string(app, 160, 40);
+    EXPECT_NE(rendered.find("[0]-Snapshot Overview"), std::string::npos);
+    EXPECT_NE(rendered.find("tmux_resurrect_20260503T150000.txt"), std::string::npos);
+    EXPECT_NE(rendered.find("editor"), std::string::npos);
 }
 
 TEST(AppAssemblyTest, VimKeysNavigateFocusedLists) {

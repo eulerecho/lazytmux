@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <ftxui/dom/elements.hpp>
 #include <optional>
 #include <string>
@@ -20,6 +21,12 @@ struct MainViewConfig {
     std::optional<tmux::PaneId> current_pane;
 };
 
+struct MainViewContext {
+    PanelKind source{PanelKind::kMain};
+    std::optional<std::filesystem::path> snapshot_path;
+    std::optional<std::string> snapshot_date;
+};
+
 class MainView {
 public:
     explicit MainView(AppState& state,
@@ -29,7 +36,10 @@ public:
 
     [[nodiscard]] Result<void> refresh();
     [[nodiscard]] ftxui::Element render(bool focused) const;
+    [[nodiscard]] ftxui::Element render(bool focused, const MainViewContext& context) const;
     [[nodiscard]] ftxui::Element render_body() const;
+    [[nodiscard]] ftxui::Element render_body(const MainViewContext& context) const;
+    [[nodiscard]] std::string title(const MainViewContext& context) const;
     [[nodiscard]] std::uint32_t capture_count() const noexcept;
 
 private:
@@ -42,6 +52,7 @@ private:
     [[nodiscard]] bool cache_valid() const;
     [[nodiscard]] bool selected_is_current_pane() const;
     [[nodiscard]] ftxui::Element render_content() const;
+    [[nodiscard]] ftxui::Element render_contextual_content(const MainViewContext& context) const;
 
     AppState* state_;
     tmux::CommandRunner runner_;
