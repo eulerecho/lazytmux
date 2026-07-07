@@ -42,6 +42,8 @@ struct ActionHandlerDependencies {
     tmux::CommandRunner tmux_runner{tmux::default_command_runner()};
     tmux::RunConfig run_config;
     std::int64_t now_ms{};
+    /// @brief Runtime nesting depth and the pane hosting this process.
+    SafetyContext safety_context{};
 };
 
 class ActionHandler {
@@ -88,6 +90,9 @@ private:
     [[nodiscard]] Result<void> handle_confirm_accepted(const ConfirmAccepted& action);
     [[nodiscard]] Result<void> handle_confirm_rejected(const ConfirmRejected& action);
     [[nodiscard]] Result<void> handle_confirmed_action(const Action& action);
+    [[nodiscard]] bool confirm_exit(const Action& action);
+    [[nodiscard]] Result<void> attach_session_confirmed(const AttachSession& action);
+    [[nodiscard]] Result<void> switch_session_confirmed(const SwitchSession& action);
     [[nodiscard]] Result<void> kill_session_confirmed(const KillSession& action);
     [[nodiscard]] Result<void> kill_window_confirmed(const KillWindow& action);
     [[nodiscard]] Result<void> kill_pane_confirmed(const KillPane& action);

@@ -23,7 +23,7 @@ tmux::PaneId pane(std::string id = "%1") {
 
 TEST(ActionGuardTest, NestedAttachAndSwitchRequireConfirmation) {
     const SafetyContext nested{
-        .tmux_ancestor_count = 1,
+        .tmux_ancestor_count = 2,
         .target_session_attached = false,
         .current_pane = std::nullopt,
     };

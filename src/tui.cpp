@@ -1,5 +1,6 @@
 #include <lazytmux/config.hpp>
 #include <lazytmux/frecency_rank.hpp>
+#include <lazytmux/proc.hpp>
 #include <lazytmux/snapshots/ops.hpp>
 #include <lazytmux/snapshots/restore.hpp>
 #include <lazytmux/templates.hpp>
@@ -19,6 +20,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unistd.h>
 #include <utility>
 
 namespace lazytmux::tui {
@@ -56,7 +58,37 @@ bool is_inside_tmux() {
     return false;
 }
 
-std::optional<tmux::PaneId> current_pane_from_environment() {
+bool targets_current_server(const tmux::SocketSelection& socket) {
+    const char* raw = std::getenv("TMUX");
+    if (raw == nullptr) {
+        return false;
+    }
+    const auto current = tmux::parse_tmux_socket(raw);
+    if (!current.has_value()) {
+        return false;
+    }
+    if (socket.kind == tmux::SocketSelectionKind::kDefault) {
+        return true;
+    }
+    std::filesystem::path target = socket.value;
+    if (socket.kind == tmux::SocketSelectionKind::kNamed) {
+        const char* temp = std::getenv("TMUX_TMPDIR");
+        target = std::filesystem::path{temp != nullptr ? temp : "/tmp"} /
+                 ("tmux-" + std::to_string(::getuid())) / socket.value;
+    }
+    std::error_code ec;
+    const auto canonical_target = std::filesystem::weakly_canonical(target, ec);
+    if (ec) {
+        return false;
+    }
+    const auto canonical_current = std::filesystem::weakly_canonical(*current, ec);
+    return !ec && canonical_target == canonical_current;
+}
+
+std::optional<tmux::PaneId> current_pane_from_environment(const tmux::SocketSelection& socket) {
+    if (!targets_current_server(socket)) {
+        return std::nullopt;
+    }
     if (const char* pane = std::getenv("TMUX_PANE"); pane != nullptr) {
         auto parsed = tmux::PaneId::make(pane);
         if (parsed.has_value()) {
@@ -152,7 +184,9 @@ Dependencies default_dependencies(const tmux::SocketSelection& socket) {
                 return frecency::record_session_visit(*path, session, now_unix_seconds());
             },
             .inside_tmux = is_inside_tmux(),
-            .current_pane = current_pane_from_environment(),
+            .current_pane = current_pane_from_environment(socket),
+            .tmux_ancestor_count = nesting::count_tmux_in_walk(
+                static_cast<std::uint32_t>(::getpid()), proc::make_proc_walker()),
         },
         .replace_process =
             [](std::span<const std::string> argv) { return exec::replace_process(argv); },

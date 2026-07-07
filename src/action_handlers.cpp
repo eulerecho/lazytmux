@@ -135,6 +135,24 @@ HandlerEffects ActionHandler::take_effects() {
 }
 
 Result<void> ActionHandler::handle_attach_session(const AttachSession& action) {
+    if (confirm_exit(Action{action})) {
+        return {};
+    }
+    return attach_session_confirmed(action);
+}
+
+bool ActionHandler::confirm_exit(const Action& action) {
+    const auto decision = safety_decision(action, dependencies_.safety_context);
+    if (decision.kind != SafetyDecisionKind::kConfirm) {
+        return false;
+    }
+    auto request = make_confirmation_request(action, decision.confirmation);
+    pending_actions_.require_confirmation(request);
+    effects_.confirmation_request = std::move(request);
+    return true;
+}
+
+Result<void> ActionHandler::attach_session_confirmed(const AttachSession& action) {
     auto exists =
         tmux::session_exists(action.session, dependencies_.tmux_runner, dependencies_.run_config);
     if (!exists.has_value()) {
@@ -153,6 +171,13 @@ Result<void> ActionHandler::handle_attach_session(const AttachSession& action) {
 }
 
 Result<void> ActionHandler::handle_switch_session(const SwitchSession& action) {
+    if (confirm_exit(Action{action})) {
+        return {};
+    }
+    return switch_session_confirmed(action);
+}
+
+Result<void> ActionHandler::switch_session_confirmed(const SwitchSession& action) {
     effects_.exit_request = ExitRequest{
         .kind = ExitRequestKind::kSwitchClient,
         .argv = switch_argv(action.target, dependencies_.run_config),
@@ -293,12 +318,13 @@ Result<void> ActionHandler::handle_split_pane(const SplitPane& action) {
 
 Result<void> ActionHandler::handle_kill_pane(const KillPane& action) {
     const Action pending{action};
-    const auto decision = safety_decision(pending,
-                                          SafetyContext{
-                                              .tmux_ancestor_count = 0,
-                                              .target_session_attached = false,
-                                              .current_pane = state_->selected_pane(),
-                                          });
+    const auto decision =
+        safety_decision(pending,
+                        SafetyContext{
+                            .tmux_ancestor_count = 0,
+                            .target_session_attached = false,
+                            .current_pane = dependencies_.safety_context.current_pane,
+                        });
     if (decision.kind == SafetyDecisionKind::kDeny) {
         return fail(Error{ErrorKind::kInvalidInput, decision.message});
     }
@@ -443,7 +469,11 @@ Result<void> ActionHandler::handle_confirmed_action(const Action& action) {
     return std::visit(
         [&](const auto& concrete) -> Result<void> {
             using T = std::decay_t<decltype(concrete)>;
-            if constexpr (std::is_same_v<T, KillSession>) {
+            if constexpr (std::is_same_v<T, AttachSession>) {
+                return attach_session_confirmed(concrete);
+            } else if constexpr (std::is_same_v<T, SwitchSession>) {
+                return switch_session_confirmed(concrete);
+            } else if constexpr (std::is_same_v<T, KillSession>) {
                 return kill_session_confirmed(concrete);
             } else if constexpr (std::is_same_v<T, KillWindow>) {
                 return kill_window_confirmed(concrete);

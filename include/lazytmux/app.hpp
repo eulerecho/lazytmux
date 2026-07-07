@@ -41,6 +41,8 @@ struct AppDependencies {
     SessionVisitRecorder session_visit_recorder;
     bool inside_tmux{};
     std::optional<tmux::PaneId> current_pane;
+    /// @brief Number of tmux ancestors; two or more requires switch confirmation.
+    std::uint32_t tmux_ancestor_count{};
 };
 
 class App {
@@ -119,6 +121,7 @@ private:
     std::optional<actions::ConfirmationRequest> confirmation_request_;
     std::optional<InputKind> input_kind_;
     std::optional<actions::ExitRequest> exit_request_;
+    std::optional<tmux::SessionName> pending_visit_session_;
     bool quit_requested_{};
 };
 

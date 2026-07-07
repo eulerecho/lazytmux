@@ -146,6 +146,16 @@ TEST(TuiRunTest, RefreshesBeforeRunningLoop) {
     EXPECT_TRUE(harness.exec_calls.empty());
 }
 
+TEST(TuiDependenciesTest, HostingPaneIsNotReusedForAnotherServer) {
+    ScopedEnv tmux{"TMUX", "/tmp/lazytmux-host.sock,12345,7"};
+    ScopedEnv pane{"TMUX_PANE", "%7"};
+    const auto other = default_dependencies(tmux::SocketSelection::path("/tmp/other.sock"));
+    EXPECT_FALSE(other.app.current_pane.has_value());
+    const auto same = default_dependencies(tmux::SocketSelection::path("/tmp/lazytmux-host.sock"));
+    ASSERT_TRUE(same.app.current_pane.has_value());
+    EXPECT_EQ(same.app.current_pane->as_str(), "%7");
+}
+
 TEST(TuiRunTest, ReplacesProcessForExitRequestAfterLoop) {
     Harness harness;
     auto dependencies = harness.dependencies();

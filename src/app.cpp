@@ -166,6 +166,11 @@ App::App(AppDependencies dependencies)
                    .tmux_runner = dependencies_.tmux_runner,
                    .run_config = dependencies_.run_config,
                    .now_ms = 0,
+                   .safety_context =
+                       {
+                           .tmux_ancestor_count = dependencies_.tmux_ancestor_count,
+                           .current_pane = dependencies_.current_pane,
+                       },
                }),
       status_(state_, dependencies_.tmux_runner, dependencies_.run_config),
       sessions_(state_, dependencies_.tmux_runner, dependencies_.run_config),
@@ -202,13 +207,20 @@ Result<void> App::refresh_all() {
 }
 
 bool App::handle_key(const ui::Key& key, std::int64_t now_ms) {
-    if (handle_confirmation_key(key, now_ms)) {
+    if (confirm_popup_ != nullptr) {
+        (void)handle_confirmation_key(key, now_ms);
         return true;
     }
-    if (handle_input_key(key, now_ms)) {
+    if (input_popup_ != nullptr) {
+        (void)handle_input_key(key, now_ms);
         return true;
     }
-    if (handle_help_key(key, now_ms)) {
+    if (help_popup_ != nullptr) {
+        (void)handle_help_key(key, now_ms);
+        return true;
+    }
+    if (focused_filter_active()) {
+        (void)shell_.handle_key(key, now_ms);
         return true;
     }
 
@@ -649,11 +661,19 @@ Result<void> App::dispatch_handler_action(const actions::Action& action,
                                           std::optional<tmux::SessionName> visit_session,
                                           std::int64_t now_ms) {
     auto result = handler_.handle(action);
+    if (visit_session.has_value() && handler_.effects().confirmation_request.has_value()) {
+        pending_visit_session_ = visit_session;
+    }
+    if (std::holds_alternative<actions::ConfirmAccepted>(action)) {
+        visit_session = std::exchange(pending_visit_session_, std::nullopt);
+    } else if (std::holds_alternative<actions::ConfirmRejected>(action)) {
+        pending_visit_session_.reset();
+    }
     auto effects_result = apply_handler_effects();
     if (!result.has_value()) {
         return result;
     }
-    if (visit_session.has_value()) {
+    if (visit_session.has_value() && exit_request_.has_value()) {
         record_session_visit(*visit_session, now_ms);
     }
     return effects_result;

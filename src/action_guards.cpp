@@ -74,7 +74,7 @@ std::string confirmation_message(ConfirmationKind kind) {
 }
 
 bool is_nested_tmux(const SafetyContext& context) {
-    return context.tmux_ancestor_count > 0;
+    return context.tmux_ancestor_count >= 2;
 }
 
 }  // namespace

@@ -554,16 +554,17 @@ TEST(ActionHandlerTest, KillPaneOpensConfirmationBeforeCallingTmux) {
     EXPECT_EQ(handler.effects().confirmation_request->id, "confirm.kill_pane");
 }
 
-TEST(ActionHandlerTest, KillSelectedPaneIsDeniedAsSelfPaneGuard) {
+TEST(ActionHandlerTest, KillHostingPaneIsDeniedEvenWhenAnotherPaneIsSelected) {
     AppState state;
-    state.replace_panes({pane_row("%7")});
-    ASSERT_TRUE(state.select_pane(pane("%7")));
+    state.replace_panes({pane_row("%8")});
+    ASSERT_TRUE(state.select_pane(pane("%8")));
     FakeRunner fake;
     ActionHandler handler{state,
                           ActionHandlerDependencies{
                               .tmux_runner = fake.command_runner(),
                               .run_config = {},
                               .now_ms = 2200,
+                              .safety_context = {.current_pane = pane("%7")},
                           }};
 
     const auto result = handler.handle(Action{KillPane{.pane = pane("%7")}});
@@ -736,6 +737,40 @@ TEST(ActionHandlerTest, SnapshotServiceErrorPostsNotification) {
     ASSERT_EQ(handler.effects().notifications.size(), 1U);
     EXPECT_EQ(handler.effects().notifications[0].severity, ui::NotificationSeverity::kError);
     EXPECT_NE(handler.effects().notifications[0].text.find("delete failed"), std::string::npos);
+}
+
+TEST(ActionHandlerTest, NestedAttachChecksExistenceAfterConfirmation) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .safety_context = {.tmux_ancestor_count = 2, .current_pane = {}},
+                          }};
+    ASSERT_TRUE(handler.handle(AttachSession{.session = session()}).has_value());
+    auto effects = handler.take_effects();
+    ASSERT_TRUE(effects.confirmation_request.has_value());
+    EXPECT_FALSE(effects.exit_request.has_value());
+    EXPECT_TRUE(fake.status_calls.empty());
+    ASSERT_TRUE(
+        handler.handle(ConfirmAccepted{.popup_id = effects.confirmation_request->id}).has_value());
+    EXPECT_TRUE(handler.effects().exit_request.has_value());
+    EXPECT_EQ(fake.status_calls.size(), 1U);
+}
+
+TEST(ActionHandlerTest, OrdinaryTmuxSwitchDoesNotPrompt) {
+    AppState state;
+    FakeRunner fake;
+    ActionHandler handler{state,
+                          ActionHandlerDependencies{
+                              .tmux_runner = fake.command_runner(),
+                              .run_config = {},
+                              .safety_context = {.tmux_ancestor_count = 1, .current_pane = {}},
+                          }};
+    ASSERT_TRUE(handler.handle(SwitchSession{.target = pane()}).has_value());
+    EXPECT_TRUE(handler.effects().exit_request.has_value());
+    EXPECT_FALSE(handler.effects().confirmation_request.has_value());
 }
 
 }  // namespace
