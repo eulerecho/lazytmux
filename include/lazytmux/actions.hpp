@@ -65,6 +65,16 @@ struct OpenHelp {
     bool operator==(const OpenHelp&) const = default;
 };
 
+/// @brief Management operation whose arguments are collected interactively.
+enum class InputOperation { kNewSession, kRenameSession, kNewWindow, kRenameWindow };
+
+/// @brief Open a name prompt for the selected management operation.
+struct OpenManagementInput {
+    /// @brief Operation to perform after the prompts are submitted.
+    InputOperation operation;
+    bool operator==(const OpenManagementInput&) const = default;
+};
+
 struct AttachSelectedSession {
     bool operator==(const AttachSelectedSession&) const = default;
 };
@@ -292,6 +302,7 @@ using Action = std::variant<Quit,
                             FocusPanel,
                             FocusFilter,
                             OpenHelp,
+                            OpenManagementInput,
                             AttachSelectedSession,
                             SwitchSelectedSession,
                             KillSelectedSession,

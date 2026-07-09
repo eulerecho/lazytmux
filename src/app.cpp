@@ -498,6 +498,8 @@ Result<void> App::dispatch_app_action(const actions::Action& action, std::int64_
             if constexpr (std::is_same_v<T, actions::Quit>) {
                 quit_requested_ = true;
                 return {};
+            } else if constexpr (std::is_same_v<T, actions::OpenManagementInput>) {
+                return open_management_input(concrete.operation, now_ms);
             } else if constexpr (std::is_same_v<T, actions::Refresh>) {
                 return refresh_all();
             } else if constexpr (std::is_same_v<T, actions::FocusNext>) {
@@ -776,28 +778,66 @@ void App::open_help() {
 }
 
 void App::open_template_input() {
-    input_kind_ = InputKind::kTemplateName;
+    open_input(InputKind::kTemplateName, "Materialize Template", "Template name");
+}
+
+void App::open_input(InputKind kind,
+                     std::string title,
+                     std::string prompt,
+                     std::string initial_value) {
+    input_kind_ = kind;
     input_popup_ = std::make_unique<ui::popups::InputPopup>(ui::popups::InputPopupConfig{
         .popup =
             ui::PopupConfig{
-                .id = "template-name",
-                .title = "Materialize Template",
+                .id = "management-input",
+                .title = std::move(title),
                 .cancel_enabled = true,
                 .cancel_action = std::nullopt,
                 .sizing = ui::PopupSizing{.width = 64, .height = 8},
             },
-        .prompt = "Template name",
-        .initial_value = "",
+        .prompt = std::move(prompt),
+        .initial_value = std::move(initial_value),
         .empty_submit_policy = ui::popups::EmptySubmitPolicy::kReject,
-        .submit =
-            [](std::string value) {
-                return ui::ShowNotification{
-                    .tag = "template",
-                    .message = "Template submitted: " + value,
-                };
-            },
+        .submit = [](std::string) -> ui::Action {
+            return ui::ClosePopup{.id = "management-input"};
+        },
         .completer = {},
     });
+}
+
+Result<void> App::open_management_input(actions::InputOperation operation, std::int64_t now_ms) {
+    input_session_ = state_.selected_session();
+    input_window_ = state_.selected_window();
+    input_name_.clear();
+    if (operation != actions::InputOperation::kNewSession && !input_session_.has_value()) {
+        return fail_app_action("No selected session", now_ms);
+    }
+    switch (operation) {
+        case actions::InputOperation::kNewSession:
+            open_input(InputKind::kNewSessionName, "New Session", "Session name");
+            break;
+        case actions::InputOperation::kRenameSession:
+            open_input(InputKind::kRenameSession,
+                       "Rename Session",
+                       "New session name",
+                       std::string{input_session_->as_str()});
+            break;
+        case actions::InputOperation::kNewWindow:
+            open_input(InputKind::kNewWindowName, "New Window", "Window name");
+            break;
+        case actions::InputOperation::kRenameWindow: {
+            if (!input_window_.has_value()) {
+                return fail_app_action("No selected window", now_ms);
+            }
+            const auto it = std::ranges::find(state_.windows(), *input_window_, &tmux::Window::id);
+            open_input(InputKind::kRenameWindow,
+                       "Rename Window",
+                       "New window name",
+                       it != state_.windows().end() ? it->name : "");
+            break;
+        }
+    }
+    return {};
 }
 
 void App::open_confirmation(actions::ConfirmationRequest request) {
@@ -856,6 +896,63 @@ bool App::handle_input_key(const ui::Key& key, std::int64_t now_ms) {
 
 Result<void> App::handle_input_submit(InputKind kind, std::string value, std::int64_t now_ms) {
     switch (kind) {
+        case InputKind::kNewSessionName: {
+            auto name = tmux::SessionName::make(value);
+            if (!name.has_value()) {
+                return fail_app_action(std::string{name.error().message()}, now_ms);
+            }
+            input_name_ = std::move(value);
+            open_input(InputKind::kNewSessionPath,
+                       "New Session",
+                       "Working directory",
+                       selected_pane_path().string());
+            return {};
+        }
+        case InputKind::kNewWindowName:
+            input_name_ = std::move(value);
+            open_input(InputKind::kNewWindowPath,
+                       "New Window",
+                       "Working directory",
+                       selected_pane_path().string());
+            return {};
+        case InputKind::kNewSessionPath:
+        case InputKind::kNewWindowPath: {
+            std::error_code ec;
+            if (!std::filesystem::is_directory(value, ec)) {
+                return fail_app_action("Working directory does not exist: " + value, now_ms);
+            }
+            if (kind == InputKind::kNewWindowPath) {
+                return handle_action(
+                    actions::NewWindow{
+                        .session = *input_session_, .name = input_name_, .path = value},
+                    now_ms);
+            }
+            auto name = tmux::SessionName::make(input_name_);
+            if (!name.has_value()) {
+                return fail_app_action(std::string{name.error().message()}, now_ms);
+            }
+            auto result = handle_action(
+                actions::NewSession{.session = *name, .path = value, .detached = true}, now_ms);
+            if (result.has_value() && state_.select_session(*name)) {
+                return refresh_selection_dependents(PanelKind::kSessions);
+            }
+            return result;
+        }
+        case InputKind::kRenameSession: {
+            auto name = tmux::SessionName::make(value);
+            if (!name.has_value()) {
+                return fail_app_action(std::string{name.error().message()}, now_ms);
+            }
+            auto result = handle_action(
+                actions::RenameSession{.session = *input_session_, .new_name = *name}, now_ms);
+            if (result.has_value() && state_.select_session(*name)) {
+                return refresh_selection_dependents(PanelKind::kSessions);
+            }
+            return result;
+        }
+        case InputKind::kRenameWindow:
+            return handle_action(actions::RenameWindow{.window = *input_window_, .name = value},
+                                 now_ms);
         case InputKind::kTemplateName: {
             auto template_name = tmux::TemplateName::make(value);
             if (!template_name.has_value()) {

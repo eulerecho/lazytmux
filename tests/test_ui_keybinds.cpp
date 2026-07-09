@@ -103,5 +103,11 @@ TEST(FtxuiKeyTest, TranslatesSupportedFtxuiEvents) {
     EXPECT_EQ(key_from_ftxui(ftxui::Event::ArrowDown), Key::named(KeyCode::kArrowDown));
 }
 
+TEST(KeyMapTest, ConvertsEditingControlKeysFromTerminalEvents) {
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::CtrlU), Key::character('u', true));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::CtrlW), Key::character('w', true));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::CtrlC), Key::character('c', true));
+}
+
 }  // namespace
 }  // namespace lazytmux::ui

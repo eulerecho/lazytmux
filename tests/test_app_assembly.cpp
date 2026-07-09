@@ -110,7 +110,15 @@ ftxui::Screen render_to_screen(const App& app, int width = 100, int height = 30)
 
 std::string render_to_string(const App& app, int width = 100, int height = 30) {
     auto screen = render_to_screen(app, width, height);
-    return screen.ToString();
+    std::string text;
+    for (int y = 0; y < screen.dimy(); ++y) {
+        for (int x = 0; x < screen.dimx(); ++x) {
+            const auto& character = screen.PixelAt(x, y).character;
+            text += character.empty() ? " " : character;
+        }
+        text += '\n';
+    }
+    return text;
 }
 
 std::optional<std::size_t> first_column_of(std::string_view rendered, std::string_view needle) {
@@ -612,6 +620,80 @@ TEST(AppAssemblyTest, ConfirmationOverlayAcceptsPendingKillSession) {
     ASSERT_FALSE(fake.status_calls.empty());
     EXPECT_EQ(fake.status_calls.back().args,
               (std::vector<std::string>{"kill-session", "-t", "dev"}));
+}
+
+void submit_text(App& app, std::string_view text) {
+    EXPECT_TRUE(app.handle_key(ui::Key::character('u', true), 100));
+    for (const char ch : text) {
+        EXPECT_TRUE(app.handle_key(ui::Key::character(ch), 110));
+    }
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 120));
+}
+
+TEST(AppAssemblyTest, CreatesSessionAndWindowWithChosenDirectory) {
+    for (const char panel : {'2', '3'}) {
+        FakeRunner fake;
+        auto app = make_app(fake);
+        ASSERT_TRUE(app.refresh_all().has_value());
+        EXPECT_TRUE(app.handle_key(ui::Key::character(panel), 100));
+        EXPECT_TRUE(app.handle_key(ui::Key::character('n'), 110));
+        submit_text(app, "scratch");
+        EXPECT_TRUE(fake.status_calls.empty());
+        EXPECT_NE(render_to_string(app).find("Working directory"), std::string::npos)
+            << "panel: " << panel << '\n'
+            << render_to_string(app);
+        submit_text(app, "/tmp");
+        ASSERT_EQ(fake.status_calls.size(), 1U);
+        const auto expected =
+            panel == '2'
+                ? std::vector<std::string>{"new-session", "-d", "-s", "scratch", "-c", "/tmp"}
+                : std::vector<std::string>{
+                      "new-window", "-t", "dev", "-n", "scratch", "-c", "/tmp"};
+        EXPECT_EQ(fake.status_calls.front().args, expected);
+    }
+}
+
+TEST(AppAssemblyTest, RenamesSelectedSessionAndWindow) {
+    for (const char panel : {'2', '3'}) {
+        FakeRunner fake;
+        auto app = make_app(fake);
+        ASSERT_TRUE(app.refresh_all().has_value());
+        EXPECT_TRUE(app.handle_key(ui::Key::character(panel), 100));
+        EXPECT_TRUE(app.handle_key(ui::Key::character('R'), 110));
+        submit_text(app, "renamed");
+        ASSERT_EQ(fake.status_calls.size(), 1U);
+        const auto expected =
+            panel == '2' ? std::vector<std::string>{"rename-session", "-t", "dev", "renamed"}
+                         : std::vector<std::string>{"rename-window", "-t", "@1", "renamed"};
+        EXPECT_EQ(fake.status_calls.front().args, expected);
+    }
+}
+
+TEST(AppAssemblyTest, InvalidNameOrDirectoryDoesNotCreateSession) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+    EXPECT_TRUE(app.handle_key(ui::Key::character('2'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::character('n'), 110));
+    submit_text(app, "bad:name");
+    EXPECT_TRUE(fake.status_calls.empty());
+    EXPECT_TRUE(app.handle_key(ui::Key::character('n'), 130));
+    submit_text(app, "good-name");
+    submit_text(app, "/lazytmux-nonexistent-directory");
+    EXPECT_TRUE(fake.status_calls.empty());
+    EXPECT_NE(render_to_string(app).find("Working directory does not exist"), std::string::npos);
+}
+
+TEST(AppAssemblyTest, CancelingManagementInputDoesNotRunCommands) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+    EXPECT_TRUE(app.handle_key(ui::Key::character('2'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::character('n'), 110));
+    submit_text(app, "scratch");
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEscape), 130));
+    EXPECT_TRUE(fake.status_calls.empty());
+    EXPECT_EQ(render_to_string(app).find("Working directory"), std::string::npos);
 }
 
 TEST(AppAssemblyTest, FilteringConsumesActionAndQuitKeys) {

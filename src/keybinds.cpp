@@ -4,6 +4,8 @@
 #include <utility>
 
 namespace lazytmux::keybinds {
+using actions::InputOperation;
+using actions::OpenManagementInput;
 namespace {
 
 using actions::AttachSelectedSession;
@@ -237,6 +239,22 @@ std::vector<BindingSpec> default_binding_specs() {
         global(single(Key::character('/')), FocusFilter{}, "focus filter"),
         global(single(Key::character('r')), Refresh{}, "refresh"),
         global(single(Key::character('T')), OpenTemplatePicker{}, "materialize template"),
+        scoped("sessions",
+               single(Key::character('n')),
+               OpenManagementInput{InputOperation::kNewSession},
+               "new session"),
+        scoped("sessions",
+               single(Key::character('R')),
+               OpenManagementInput{InputOperation::kRenameSession},
+               "rename selected session"),
+        scoped("windows",
+               single(Key::character('n')),
+               OpenManagementInput{InputOperation::kNewWindow},
+               "new window"),
+        scoped("windows",
+               single(Key::character('R')),
+               OpenManagementInput{InputOperation::kRenameWindow},
+               "rename selected window"),
         global(single(Key::character('0')), FocusPanel{.panel_id = "main"}, "focus main panel"),
         global(single(Key::character('1')), FocusPanel{.panel_id = "status"}, "focus status panel"),
         global(single(Key::character('2')),

@@ -65,6 +65,12 @@ public:
 private:
     enum class InputKind {
         kTemplateName,
+        kNewSessionName,
+        kNewSessionPath,
+        kRenameSession,
+        kNewWindowName,
+        kNewWindowPath,
+        kRenameWindow,
     };
 
     void register_panels();
@@ -94,6 +100,12 @@ private:
     [[nodiscard]] Result<void> apply_handler_effects();
     void open_help();
     void open_template_input();
+    void open_input(InputKind kind,
+                    std::string title,
+                    std::string prompt,
+                    std::string initial_value = {});
+    [[nodiscard]] Result<void> open_management_input(actions::InputOperation operation,
+                                                     std::int64_t now_ms);
     void open_confirmation(actions::ConfirmationRequest request);
     [[nodiscard]] bool handle_help_key(const ui::Key& key, std::int64_t now_ms);
     [[nodiscard]] bool handle_input_key(const ui::Key& key, std::int64_t now_ms);
@@ -120,6 +132,9 @@ private:
     std::optional<snapshots::RestoreWorker> restore_worker_;
     std::optional<actions::ConfirmationRequest> confirmation_request_;
     std::optional<InputKind> input_kind_;
+    std::optional<tmux::SessionName> input_session_;
+    std::optional<tmux::WindowId> input_window_;
+    std::string input_name_;
     std::optional<actions::ExitRequest> exit_request_;
     std::optional<tmux::SessionName> pending_visit_session_;
     bool quit_requested_{};

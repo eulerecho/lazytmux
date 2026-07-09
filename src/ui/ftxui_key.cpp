@@ -3,6 +3,15 @@
 namespace lazytmux::ui {
 
 std::optional<Key> key_from_ftxui(const ftxui::Event& event) {
+    if (event == ftxui::Event::CtrlU) {
+        return Key::character('u', true);
+    }
+    if (event == ftxui::Event::CtrlW) {
+        return Key::character('w', true);
+    }
+    if (event == ftxui::Event::CtrlC) {
+        return Key::character('c', true);
+    }
     if (event.is_character() && event.character().size() == 1) {
         return Key::character(event.character().front());
     }

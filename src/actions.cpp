@@ -33,6 +33,10 @@ ActionMetadata metadata_for(const OpenHelp&) {
     return {.name = "app.open_help", .group = ActionGroup::kApp};
 }
 
+ActionMetadata metadata_for(const OpenManagementInput&) {
+    return {.name = "app.open_management_input", .group = ActionGroup::kApp};
+}
+
 ActionMetadata metadata_for(const AttachSelectedSession&) {
     return {.name = "sessions.attach_selected", .group = ActionGroup::kSessions};
 }
