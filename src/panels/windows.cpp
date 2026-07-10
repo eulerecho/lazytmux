@@ -40,6 +40,7 @@ Result<void> WindowsPanel::refresh() {
     }
 
     state_->replace_windows(std::move(*windows));
+    repair_selection();
     state_->clear_refresh_error(kPanel);
     return {};
 }
@@ -48,6 +49,7 @@ std::optional<ui::Action> WindowsPanel::handle_key(const ui::Key& key) {
     auto& filter = state_->filter(kPanel);
     if (filter.is_active()) {
         (void)ui::apply_filter_key(filter, key);
+        repair_selection();
         return std::nullopt;
     }
     if (is_filter_entry_key(key)) {
@@ -138,6 +140,17 @@ std::vector<ui::FilteredItem<tmux::Window>> WindowsPanel::visible_windows() cons
         state_->windows(), state_->filter(kPanel), [](const tmux::Window& window) {
             return std::string_view{window.name};
         });
+}
+
+void WindowsPanel::repair_selection() {
+    const auto visible = visible_windows();
+    if (visible.empty()) {
+        state_->clear_selection(kPanel);
+    } else if (!std::ranges::any_of(visible, [&](const auto& row) {
+                   return state_->selected_window() == row.item->id;
+               })) {
+        (void)state_->select_window(visible.front().item->id);
+    }
 }
 
 bool WindowsPanel::move_selection(int delta, bool wrap) {

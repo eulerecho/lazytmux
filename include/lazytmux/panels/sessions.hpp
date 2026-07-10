@@ -32,6 +32,7 @@ public:
     [[nodiscard]] std::vector<ui::FilteredItem<tmux::Session>> visible_sessions() const;
 
 private:
+    void repair_selection();
     [[nodiscard]] bool move_selection(int delta, bool wrap);
     [[nodiscard]] bool jump_selection(bool last);
 

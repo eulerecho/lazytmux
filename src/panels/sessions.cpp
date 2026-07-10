@@ -44,6 +44,7 @@ Result<void> SessionsPanel::refresh() {
     }
 
     state_->replace_sessions(std::move(*sessions));
+    repair_selection();
     state_->clear_refresh_error(kPanel);
     return {};
 }
@@ -52,6 +53,7 @@ std::optional<ui::Action> SessionsPanel::handle_key(const ui::Key& key) {
     auto& filter = state_->filter(kPanel);
     if (filter.is_active()) {
         (void)ui::apply_filter_key(filter, key);
+        repair_selection();
         return std::nullopt;
     }
     if (is_filter_entry_key(key)) {
@@ -141,6 +143,17 @@ std::vector<ui::FilteredItem<tmux::Session>> SessionsPanel::visible_sessions() c
         state_->sessions(), state_->filter(kPanel), [](const tmux::Session& session) {
             return std::string_view{session.name.as_str()};
         });
+}
+
+void SessionsPanel::repair_selection() {
+    const auto visible = visible_sessions();
+    if (visible.empty()) {
+        state_->clear_selection(kPanel);
+    } else if (!std::ranges::any_of(visible, [&](const auto& row) {
+                   return state_->selected_session() == row.item->name;
+               })) {
+        (void)state_->select_session(visible.front().item->name);
+    }
 }
 
 bool SessionsPanel::move_selection(int delta, bool wrap) {

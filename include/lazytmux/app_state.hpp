@@ -69,6 +69,8 @@ public:
     [[nodiscard]] bool select_session(const tmux::SessionName& name);
     [[nodiscard]] bool select_window(const tmux::WindowId& id);
     [[nodiscard]] bool select_pane(const tmux::PaneId& id);
+    /// @brief Clear a panel selection and its dependent selections when no rows match.
+    void clear_selection(PanelKind panel);
 
     [[nodiscard]] FilterState& filter(PanelKind panel) noexcept;
     [[nodiscard]] const FilterState& filter(PanelKind panel) const noexcept;

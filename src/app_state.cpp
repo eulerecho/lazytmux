@@ -160,6 +160,19 @@ FilterState& AppState::filter(PanelKind panel) noexcept {
     return filters_[panel_index(panel)];
 }
 
+void AppState::clear_selection(PanelKind panel) {
+    if (panel == PanelKind::kSessions) {
+        selected_session_.reset();
+    }
+    if (panel == PanelKind::kSessions || panel == PanelKind::kWindows) {
+        selected_window_.reset();
+    }
+    if (panel == PanelKind::kSessions || panel == PanelKind::kWindows ||
+        panel == PanelKind::kPanes) {
+        selected_pane_.reset();
+    }
+}
+
 const FilterState& AppState::filter(PanelKind panel) const noexcept {
     return filters_[panel_index(panel)];
 }

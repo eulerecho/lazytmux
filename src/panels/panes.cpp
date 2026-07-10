@@ -40,6 +40,7 @@ Result<void> PanesPanel::refresh() {
     }
 
     state_->replace_panes(std::move(*panes));
+    repair_selection();
     state_->clear_refresh_error(kPanel);
     return {};
 }
@@ -48,6 +49,7 @@ std::optional<ui::Action> PanesPanel::handle_key(const ui::Key& key) {
     auto& filter = state_->filter(kPanel);
     if (filter.is_active()) {
         (void)ui::apply_filter_key(filter, key);
+        repair_selection();
         return std::nullopt;
     }
     if (is_filter_entry_key(key)) {
@@ -137,6 +139,17 @@ std::vector<ui::FilteredItem<tmux::Pane>> PanesPanel::visible_panes() const {
     return ui::filtered_items<tmux::Pane>(state_->panes(),
                                           state_->filter(kPanel),
                                           [](const tmux::Pane& pane) { return pane_label(pane); });
+}
+
+void PanesPanel::repair_selection() {
+    const auto visible = visible_panes();
+    if (visible.empty()) {
+        state_->clear_selection(kPanel);
+    } else if (!std::ranges::any_of(visible, [&](const auto& row) {
+                   return state_->selected_pane() == row.item->id;
+               })) {
+        (void)state_->select_pane(visible.front().item->id);
+    }
 }
 
 bool PanesPanel::move_selection(int delta, bool wrap) {

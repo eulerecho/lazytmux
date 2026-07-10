@@ -727,6 +727,28 @@ TEST(AppAssemblyTest, KillSelectedPaneConfirmsAndKillsAnOrdinaryPane) {
     EXPECT_EQ(fake.status_calls.front().args, (std::vector<std::string>{"kill-pane", "-t", "%1"}));
 }
 
+TEST(AppAssemblyTest, FilterSelectsVisibleTargetAndClearsHiddenTargets) {
+    FakeRunner fake;
+    fake.multi_session = true;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+    EXPECT_TRUE(app.handle_key(ui::Key::character('2'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::character('/'), 110));
+    submit_text(app, "ops");
+    ASSERT_TRUE(app.state().selected_session().has_value());
+    EXPECT_EQ(app.state().selected_session()->as_str(), "ops");
+    ASSERT_TRUE(app.state().selected_pane().has_value());
+    EXPECT_EQ(app.state().selected_pane()->as_str(), "%9");
+    EXPECT_TRUE(app.handle_key(ui::Key::character('/'), 130));
+    submit_text(app, "no-match");
+    EXPECT_TRUE(app.handle_key(ui::Key::character('r'), 135));
+    EXPECT_FALSE(app.state().selected_session().has_value());
+    EXPECT_FALSE(app.state().selected_pane().has_value());
+    EXPECT_TRUE(app.handle_key(ui::Key::character('x'), 140));
+    EXPECT_TRUE(fake.status_calls.empty());
+    EXPECT_EQ(render_to_string(app).find("Kill session"), std::string::npos);
+}
+
 TEST(AppAssemblyTest, NestedSwitchWaitsForConfirmationBeforeRecordingVisit) {
     FakeRunner fake;
     std::vector<std::string> visits;

@@ -29,6 +29,7 @@ public:
     [[nodiscard]] std::vector<ui::FilteredItem<tmux::Pane>> visible_panes() const;
 
 private:
+    void repair_selection();
     [[nodiscard]] bool move_selection(int delta, bool wrap);
     [[nodiscard]] bool jump_selection(bool last);
 

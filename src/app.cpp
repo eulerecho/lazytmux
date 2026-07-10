@@ -219,14 +219,12 @@ bool App::handle_key(const ui::Key& key, std::int64_t now_ms) {
         (void)handle_help_key(key, now_ms);
         return true;
     }
-    if (focused_filter_active()) {
-        (void)shell_.handle_key(key, now_ms);
-        return true;
-    }
-
-    if (auto action = keymap_.handle_key(active_scope(), key, now_ms); action.has_value()) {
-        (void)handle_action(*action, now_ms);
-        return true;
+    const bool filtering = focused_filter_active();
+    if (!filtering) {
+        if (auto action = keymap_.handle_key(active_scope(), key, now_ms); action.has_value()) {
+            (void)handle_action(*action, now_ms);
+            return true;
+        }
     }
 
     if (focus_related_panel(key)) {
@@ -253,7 +251,7 @@ bool App::handle_key(const ui::Key& key, std::int64_t now_ms) {
     if (previous_snapshot_revision != snapshots_.revision()) {
         return true;
     }
-    return handled;
+    return handled || filtering;
 }
 
 Result<void> App::handle_action(const actions::Action& action, std::int64_t now_ms) {
