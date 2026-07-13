@@ -43,6 +43,12 @@ struct AppDependencies {
     std::optional<tmux::PaneId> current_pane;
     /// @brief Number of tmux ancestors; two or more requires switch confirmation.
     std::uint32_t tmux_ancestor_count{};
+    /// @brief Persisted ranking loaded at startup; absent on a recoverable load error.
+    std::optional<frecency::Index> frecency_index{};
+    /// @brief Unix time used to score the loaded ranking.
+    std::int64_t frecency_now{};
+    /// @brief Recoverable startup problems displayed on the first UI tick.
+    std::vector<std::string> startup_warnings{};
 };
 
 class App {

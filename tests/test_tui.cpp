@@ -1,3 +1,4 @@
+#include <lazytmux/frecency_store.hpp>
 #include <lazytmux/tui.hpp>
 
 #include <cstdlib>
@@ -7,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <span>
 #include <string>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -125,6 +127,21 @@ TEST(TuiDependenciesTest, ReadsCurrentPaneFromEnvironment) {
     EXPECT_TRUE(dependencies.app.inside_tmux);
     ASSERT_TRUE(dependencies.app.current_pane.has_value());
     EXPECT_EQ(dependencies.app.current_pane->as_str(), "%7");
+}
+
+TEST(TuiDependenciesTest, ReadsSavedSessionVisitsAtStartup) {
+    const auto dir = std::filesystem::temp_directory_path() /
+                     ("lazytmux-startup-frecency-" + std::to_string(::getpid()));
+    ScopedEnv state_home{"XDG_STATE_HOME", dir.c_str()};
+    const auto name = tmux::SessionName::from_validated("visited");
+    frecency::Index index;
+    index.visit(name, frecency::unix_now());
+    const auto saved = frecency::save_index(index, dir / "lazytmux" / "frecency.json");
+    ASSERT_TRUE(saved.has_value());
+    const auto dependencies = default_dependencies(tmux::SocketSelection{});
+    ASSERT_TRUE(dependencies.app.frecency_index.has_value());
+    EXPECT_EQ(dependencies.app.frecency_index->entries().at(name).visits, 1U);
+    std::filesystem::remove_all(dir);
 }
 
 TEST(TuiRunTest, RefreshesBeforeRunningLoop) {

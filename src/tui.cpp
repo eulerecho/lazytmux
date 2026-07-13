@@ -1,5 +1,6 @@
 #include <lazytmux/config.hpp>
 #include <lazytmux/frecency_rank.hpp>
+#include <lazytmux/frecency_store.hpp>
 #include <lazytmux/proc.hpp>
 #include <lazytmux/snapshots/ops.hpp>
 #include <lazytmux/snapshots/restore.hpp>
@@ -165,7 +166,7 @@ Dependencies default_dependencies(const tmux::SocketSelection& socket) {
     tmux::RunConfig run_config;
     run_config.socket = socket;
 
-    return Dependencies{
+    auto dependencies = Dependencies{
         .app = AppDependencies{
             .tmux_runner = runner,
             .run_config = run_config,
@@ -192,6 +193,20 @@ Dependencies default_dependencies(const tmux::SocketSelection& socket) {
             [](std::span<const std::string> argv) { return exec::replace_process(argv); },
         .loop = run_interactive_loop,
     };
+    const auto store_path = default_frecency_store_path();
+    if (store_path.has_value()) {
+        auto index = frecency::load_index(*store_path);
+        if (index.has_value()) {
+            dependencies.app.frecency_index = std::move(*index);
+            dependencies.app.frecency_now = now_unix_seconds();
+        } else {
+            dependencies.app.startup_warnings.push_back("Frecency load failed: " +
+                                                        std::string{index.error().message()});
+        }
+    } else {
+        dependencies.app.startup_warnings.push_back(std::string{store_path.error().message()});
+    }
+    return dependencies;
 }
 
 Result<int> run(const tmux::SocketSelection& socket) {

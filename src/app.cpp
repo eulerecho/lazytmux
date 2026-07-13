@@ -189,6 +189,9 @@ App::App(AppDependencies dependencies)
     if (dependencies_.snapshot_deleter) {
         handler_.set_snapshot_deleter(std::move(dependencies_.snapshot_deleter));
     }
+    if (dependencies_.frecency_index.has_value()) {
+        sessions_.set_frecency_index(*dependencies_.frecency_index, dependencies_.frecency_now);
+    }
     register_panels();
 }
 
@@ -260,6 +263,16 @@ Result<void> App::handle_action(const actions::Action& action, std::int64_t now_
 }
 
 void App::tick(std::int64_t now_ms) {
+    for (auto& warning : dependencies_.startup_warnings) {
+        push_notification(ui::NotificationRequest{
+            .text = std::move(warning),
+            .severity = ui::NotificationSeverity::kWarning,
+            .created_ms = now_ms,
+            .ttl_ms = 10000,
+            .tag = std::nullopt,
+        });
+    }
+    dependencies_.startup_warnings.clear();
     shell_.tick(now_ms);
     poll_snapshot_restore(now_ms);
 }

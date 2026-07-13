@@ -711,6 +711,27 @@ TEST(AppAssemblyTest, FilteringConsumesActionAndQuitKeys) {
     EXPECT_TRUE(app.state().filter(PanelKind::kSessions).is_active());
 }
 
+TEST(AppAssemblyTest, StartupFrecencyControlsSessionOrderAndInitialSelection) {
+    FakeRunner fake;
+    fake.multi_session = true;
+    AppDependencies dependencies;
+    dependencies.tmux_runner = fake.command_runner();
+    dependencies.snapshot_lister = [] -> Result<std::vector<snapshots::Snapshot>> { return {}; };
+    dependencies.frecency_index.emplace();
+    dependencies.frecency_index->visit(tmux::SessionName::from_validated("ops"), 1000);
+    dependencies.frecency_now = 1000;
+    dependencies.startup_warnings = {"A recoverable configuration warning"};
+    App app{std::move(dependencies)};
+    ASSERT_TRUE(app.refresh_all().has_value());
+    ASSERT_EQ(app.state().sessions().size(), 2U);
+    EXPECT_EQ(app.state().sessions().front().name.as_str(), "ops");
+    EXPECT_EQ(app.state().selected_session()->as_str(), "ops");
+    app.tick(500000);
+    EXPECT_NE(render_to_string(app).find("A recoverable configuration warning"), std::string::npos);
+    app.tick(500001);
+    EXPECT_EQ(app.shell().notifications().active().size(), 1U);
+}
+
 TEST(AppAssemblyTest, KillSelectedPaneConfirmsAndKillsAnOrdinaryPane) {
     FakeRunner fake;
     auto app = make_app(fake);
