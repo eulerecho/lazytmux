@@ -49,9 +49,9 @@ ftxui::Element ConfirmPopup::render(bool focused) const {
     auto no = ftxui::text(" No ");
     auto yes = ftxui::text(" Yes ");
     if (selected_ == ConfirmSelection::kNo) {
-        no = no | ftxui::inverted;
+        no = no | ftxui::bgcolor(theme_color(state_.theme().selected_bg));
     } else {
-        yes = yes | ftxui::inverted;
+        yes = yes | ftxui::bgcolor(theme_color(state_.theme().selected_bg));
     }
 
     return state_.render_frame(ftxui::vbox({

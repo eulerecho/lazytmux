@@ -114,7 +114,7 @@ ftxui::Element PanesPanel::render_body(bool focused) const {
                 ftxui::text(pane.current_path) | ftxui::flex,
             });
             if (selected && focused) {
-                line = std::move(line) | ftxui::inverted;
+                line = std::move(line) | ftxui::bgcolor(ui::theme_color(state_->theme.selected_bg));
             }
             if (selected) {
                 line = std::move(line) | ftxui::focus;
@@ -130,7 +130,7 @@ ftxui::Element PanesPanel::render_body(bool focused) const {
     }
     elements.push_back(ui::render_scrollable_rows(std::move(rows)));
     if (const auto* error = state_->refresh_error(kPanel); error != nullptr) {
-        elements.push_back(ui::render_footer("", error));
+        elements.push_back(ui::render_footer("", error, state_->theme));
     }
     return ftxui::vbox(std::move(elements));
 }

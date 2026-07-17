@@ -187,7 +187,10 @@ std::vector<SnapshotRow> visible_rows(
     return rows;
 }
 
-ftxui::Element render_date_header(const SnapshotRow& row, bool selected, bool focused) {
+ftxui::Element render_date_header(const SnapshotRow& row,
+                                  bool selected,
+                                  bool focused,
+                                  const config::Theme& theme) {
     auto line = ftxui::hbox({
         ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
         ftxui::text(row.expanded ? "v " : "> ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
@@ -195,24 +198,25 @@ ftxui::Element render_date_header(const SnapshotRow& row, bool selected, bool fo
         ftxui::text(count_label(row.group_count, "snapshot", "snapshots")) | ftxui::dim,
     });
     if (selected && focused) {
-        line = std::move(line) | ftxui::inverted;
+        line = std::move(line) | ftxui::bgcolor(ui::theme_color(theme.selected_bg));
     }
     if (selected) {
         line = std::move(line) | ftxui::focus;
     }
-    return std::move(line) | ftxui::color(ftxui::Color::GreenLight);
+    return std::move(line) | ftxui::color(ui::theme_color(theme.header_text));
 }
 
 ftxui::Element render_snapshot_row(const snapshots::Snapshot& snapshot,
                                    bool selected,
-                                   bool focused) {
+                                   bool focused,
+                                   const config::Theme& theme) {
     auto line = ftxui::hbox({
         ftxui::text(selected ? ">" : " ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
         ftxui::text("  "),
         ftxui::text(snapshot_row_text(snapshot)) | ftxui::flex,
     });
     if (selected && focused) {
-        line = std::move(line) | ftxui::inverted;
+        line = std::move(line) | ftxui::bgcolor(ui::theme_color(theme.selected_bg));
     }
     if (selected) {
         line = std::move(line) | ftxui::focus;
@@ -327,10 +331,11 @@ ftxui::Element SnapshotsPanel::render_body(bool focused) const {
         for (const auto& row : snapshot_rows) {
             const bool selected_row = selected.has_value() && *selected == row.id;
             if (row.kind == SnapshotRowKind::kDate) {
-                rows.push_back(render_date_header(row, selected_row, focused));
+                rows.push_back(render_date_header(row, selected_row, focused, state_->theme));
                 continue;
             }
-            rows.push_back(render_snapshot_row(*row.snapshot, selected_row, focused));
+            rows.push_back(
+                render_snapshot_row(*row.snapshot, selected_row, focused, state_->theme));
         }
     }
 
@@ -512,7 +517,7 @@ ftxui::Element SnapshotsPanel::render_footer() const {
     if (!restore.empty()) {
         return ftxui::text(restore) | ftxui::dim;
     }
-    return ui::render_footer("", state_->refresh_error(kPanel));
+    return ui::render_footer("", state_->refresh_error(kPanel), state_->theme);
 }
 
 }  // namespace lazytmux::panels

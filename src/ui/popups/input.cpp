@@ -97,12 +97,13 @@ void InputPopup::insert_text(std::string_view text) {
 }
 
 ftxui::Element InputPopup::render(bool focused) const {
-    return state_.render_frame(ftxui::vbox({
-                                   ftxui::paragraph(prompt_),
-                                   ftxui::separator(),
-                                   ftxui::text("> " + value_),
-                               }),
-                               focused);
+    return state_.render_frame(
+        ftxui::vbox({
+            ftxui::paragraph(prompt_),
+            ftxui::separator(),
+            ftxui::text("> " + value_) | ftxui::color(theme_color(state_.theme().prompt_accent)),
+        }),
+        focused);
 }
 
 void InputPopup::move_cursor_left() {

@@ -193,6 +193,11 @@ Dependencies default_dependencies(const tmux::SocketSelection& socket) {
             [](std::span<const std::string> argv) { return exec::replace_process(argv); },
         .loop = run_interactive_loop,
     };
+    auto loaded = config::load_config();
+    dependencies.app.theme = loaded.config.theme;
+    if (loaded.warning.has_value()) {
+        dependencies.app.startup_warnings.push_back(*loaded.warning);
+    }
     const auto store_path = default_frecency_store_path();
     if (store_path.has_value()) {
         auto index = frecency::load_index(*store_path);

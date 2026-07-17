@@ -28,8 +28,9 @@ std::string window_label(const tmux::Window& window) {
     return std::format("{}:{}", window.index, window.name);
 }
 
-ftxui::Element heading(std::string text) {
-    return ftxui::text(std::move(text)) | ftxui::bold | ftxui::color(ftxui::Color::GreenLight);
+ftxui::Element heading(const config::Theme& theme, std::string text) {
+    return ftxui::text(std::move(text)) | ftxui::bold |
+           ftxui::color(ui::theme_color(theme.header_text));
 }
 
 ftxui::Element dim_line(std::string text) {
@@ -72,7 +73,9 @@ std::vector<const tmux::Pane*> panes_for_window(const AppState& state,
     return panes;
 }
 
-void append_pane_rows(ftxui::Elements& rows, const std::vector<const tmux::Pane*>& panes) {
+void append_pane_rows(ftxui::Elements& rows,
+                      const std::vector<const tmux::Pane*>& panes,
+                      const config::Theme& theme) {
     if (panes.empty()) {
         rows.push_back(dim_line("  No panes loaded"));
         return;
@@ -80,7 +83,8 @@ void append_pane_rows(ftxui::Elements& rows, const std::vector<const tmux::Pane*
     for (const auto* pane : panes) {
         auto line = ftxui::hbox({
             ftxui::text("  "),
-            ftxui::text(pane->active ? "* " : "  ") | ftxui::color(ftxui::Color::GreenLight),
+            ftxui::text(pane->active ? "* " : "  ") |
+                ftxui::color(ui::theme_color(theme.accent_info)),
             ftxui::text(std::to_string(pane->index)) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 4),
             ftxui::text(pane->command) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 14),
             ftxui::text(pane->current_path) | ftxui::flex,
@@ -96,13 +100,13 @@ ftxui::Element render_session_overview(const AppState& state) {
     }
 
     ftxui::Elements rows;
-    rows.push_back(heading(std::string{session->name.as_str()}));
+    rows.push_back(heading(state.theme, std::string{session->name.as_str()}));
     rows.push_back(dim_line(std::format("{} windows | {} clients | {}",
                                         session->windows,
                                         attached_client_count(state, session->name),
                                         session->attached ? "attached" : "detached")));
     rows.push_back(ftxui::separator());
-    rows.push_back(heading("windows"));
+    rows.push_back(heading(state.theme, "windows"));
 
     if (state.windows().empty()) {
         rows.push_back(dim_line("  No windows loaded"));
@@ -115,7 +119,8 @@ ftxui::Element render_session_overview(const AppState& state) {
                 state.selected_window().has_value() && window.id == *state.selected_window();
             auto line = ftxui::hbox({
                 ftxui::text("  "),
-                ftxui::text(window.active ? "* " : "  ") | ftxui::color(ftxui::Color::GreenLight),
+                ftxui::text(window.active ? "* " : "  ") |
+                    ftxui::color(ui::theme_color(state.theme.accent_info)),
                 ftxui::text(window_label(window)) | ftxui::flex,
                 ftxui::text(std::to_string(window.panes) + " panes") |
                     ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 10),
@@ -129,8 +134,8 @@ ftxui::Element render_session_overview(const AppState& state) {
 
     if (const auto* window = selected_window(state); window != nullptr) {
         rows.push_back(ftxui::separator());
-        rows.push_back(heading("panes in " + window_label(*window)));
-        append_pane_rows(rows, panes_for_window(state, window->id));
+        rows.push_back(heading(state.theme, "panes in " + window_label(*window)));
+        append_pane_rows(rows, panes_for_window(state, window->id), state.theme);
     }
 
     return ui::render_scrollable_rows(std::move(rows));
@@ -143,14 +148,14 @@ ftxui::Element render_window_overview(const AppState& state) {
     }
 
     ftxui::Elements rows;
-    rows.push_back(heading(window_label(*window)));
+    rows.push_back(heading(state.theme, window_label(*window)));
     rows.push_back(dim_line(std::format("{} | {} panes | {}",
                                         std::string{window->session.as_str()},
                                         window->panes,
                                         window->active ? "active" : "inactive")));
     rows.push_back(ftxui::separator());
-    rows.push_back(heading("panes"));
-    append_pane_rows(rows, panes_for_window(state, window->id));
+    rows.push_back(heading(state.theme, "panes"));
+    append_pane_rows(rows, panes_for_window(state, window->id), state.theme);
     return ui::render_scrollable_rows(std::move(rows));
 }
 
@@ -189,7 +194,9 @@ const snapshots::Snapshot* snapshot_by_path(const AppState& state,
     return it == state.snapshots().end() ? nullptr : &*it;
 }
 
-void append_snapshot_tree(ftxui::Elements& rows, const snapshots::Snapshot& snapshot) {
+void append_snapshot_tree(ftxui::Elements& rows,
+                          const snapshots::Snapshot& snapshot,
+                          const config::Theme& theme) {
     const auto sessions = snapshot_sessions(snapshot);
     if (sessions.empty()) {
         rows.push_back(dim_line("  No sessions recorded"));
@@ -198,7 +205,7 @@ void append_snapshot_tree(ftxui::Elements& rows, const snapshots::Snapshot& snap
     for (const auto& session : sessions) {
         rows.push_back(ftxui::hbox({
             ftxui::text("  "),
-            ftxui::text("* ") | ftxui::color(ftxui::Color::GreenLight),
+            ftxui::text("* ") | ftxui::color(ui::theme_color(theme.accent_info)),
             ftxui::text(session.name),
         }));
         if (session.windows.empty()) {
@@ -221,13 +228,13 @@ ftxui::Element render_snapshot_overview(const AppState& state, const std::filesy
     }
 
     ftxui::Elements rows;
-    rows.push_back(heading(snapshot->timestamp.display()));
+    rows.push_back(heading(state.theme, snapshot->timestamp.display()));
     rows.push_back(dim_line(snapshot->path.filename().string()));
     rows.push_back(dim_line(
         std::format("{} sessions | {} windows", snapshot->session_count, snapshot->window_count)));
     rows.push_back(ftxui::separator());
-    rows.push_back(heading("sessions"));
-    append_snapshot_tree(rows, *snapshot);
+    rows.push_back(heading(state.theme, "sessions"));
+    append_snapshot_tree(rows, *snapshot, state.theme);
     return ui::render_scrollable_rows(std::move(rows));
 }
 
@@ -265,25 +272,25 @@ ftxui::Element render_snapshot_date_overview(const AppState& state,
     const auto* latest_snapshot = latest == group.end() ? group.front() : *latest;
 
     ftxui::Elements rows;
-    rows.push_back(heading(date));
+    rows.push_back(heading(state.theme, date));
     rows.push_back(dim_line(std::format(
         "{} snapshots | latest {}", group.size(), latest_snapshot->timestamp.display())));
     rows.push_back(ftxui::separator());
-    rows.push_back(heading("sessions seen"));
+    rows.push_back(heading(state.theme, "sessions seen"));
     if (sessions.empty()) {
         rows.push_back(dim_line("  No sessions recorded"));
     } else {
         for (const auto& session : sessions) {
             rows.push_back(ftxui::hbox({
                 ftxui::text("  "),
-                ftxui::text("* ") | ftxui::color(ftxui::Color::GreenLight),
+                ftxui::text("* ") | ftxui::color(ui::theme_color(state.theme.accent_info)),
                 ftxui::text(session),
             }));
         }
     }
     rows.push_back(ftxui::separator());
-    rows.push_back(heading("latest snapshot"));
-    append_snapshot_tree(rows, *latest_snapshot);
+    rows.push_back(heading(state.theme, "latest snapshot"));
+    append_snapshot_tree(rows, *latest_snapshot, state.theme);
     return ui::render_scrollable_rows(std::move(rows));
 }
 

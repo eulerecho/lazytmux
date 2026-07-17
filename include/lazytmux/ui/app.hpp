@@ -54,6 +54,7 @@ public:
     void register_panel(PanelSpec panel);
     void register_popup(PopupSpec popup);
     void set_panel_layout(PanelLayoutRenderer layout);
+    void set_theme(config::Theme theme);
 
     [[nodiscard]] bool open_popup(const std::string& id);
     [[nodiscard]] bool close_popup(const std::string& id);
@@ -93,6 +94,7 @@ private:
     KeyMap keymap_;
     Dispatcher dispatcher_;
     NotificationStore notifications_;
+    config::Theme theme_{};
     bool quit_requested_{};
     std::int64_t last_event_time_ms_{};
     int min_width_{kDefaultMinWidth};

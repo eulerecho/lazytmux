@@ -141,10 +141,11 @@ std::optional<std::size_t> first_column_of(std::string_view rendered, std::strin
     return std::nullopt;
 }
 
-bool has_inverted_pixel(const ftxui::Screen& screen, int max_x) {
+bool has_selection_pixel(const ftxui::Screen& screen, int max_x) {
     for (int y = 0; y < screen.dimy(); ++y) {
         for (int x = 0; x < std::min(screen.dimx(), max_x); ++x) {
-            if (screen.PixelAt(x, y).inverted) {
+            if (screen.PixelAt(x, y).background_color ==
+                ui::theme_color(config::Theme{}.selected_bg)) {
                 return true;
             }
         }
@@ -252,7 +253,7 @@ TEST(AppAssemblyTest, SnapshotSelectionScrollsInSidebar) {
     }
     const auto screen = render_to_screen(app, 160, 40);
 
-    EXPECT_TRUE(has_inverted_pixel(screen, 44));
+    EXPECT_TRUE(has_selection_pixel(screen, 44));
 }
 
 TEST(AppAssemblyTest, DefaultKeymapFocusesPanelsAndFilter) {

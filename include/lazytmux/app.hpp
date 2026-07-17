@@ -49,6 +49,8 @@ struct AppDependencies {
     std::int64_t frecency_now{};
     /// @brief Recoverable startup problems displayed on the first UI tick.
     std::vector<std::string> startup_warnings{};
+    /// @brief Palette and borders loaded from the user's configuration.
+    config::Theme theme{};
 };
 
 class App {

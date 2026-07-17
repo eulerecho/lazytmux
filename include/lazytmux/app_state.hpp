@@ -1,5 +1,6 @@
 #pragma once
 
+#include <lazytmux/config.hpp>
 #include <lazytmux/error.hpp>
 #include <lazytmux/filter.hpp>
 #include <lazytmux/snapshots/list.hpp>
@@ -47,6 +48,8 @@ struct SnapshotRestoreState {
 
 class AppState {
 public:
+    /// @brief Palette shared by all panels and contextual views.
+    config::Theme theme{};
     [[nodiscard]] const std::vector<tmux::Session>& sessions() const noexcept;
     [[nodiscard]] const std::vector<tmux::Window>& windows() const noexcept;
     [[nodiscard]] const std::vector<tmux::Pane>& panes() const noexcept;

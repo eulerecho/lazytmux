@@ -5,6 +5,7 @@
 #include <deque>
 #include <expected>
 #include <filesystem>
+#include <fstream>
 #include <gtest/gtest.h>
 #include <span>
 #include <string>
@@ -141,6 +142,28 @@ TEST(TuiDependenciesTest, ReadsSavedSessionVisitsAtStartup) {
     const auto dependencies = default_dependencies(tmux::SocketSelection{});
     ASSERT_TRUE(dependencies.app.frecency_index.has_value());
     EXPECT_EQ(dependencies.app.frecency_index->entries().at(name).visits, 1U);
+    std::filesystem::remove_all(dir);
+}
+
+TEST(TuiDependenciesTest, LoadsThemeAndWarnsOnMalformedConfig) {
+    const auto dir = std::filesystem::temp_directory_path() /
+                     ("lazytmux-startup-theme-" + std::to_string(::getpid()));
+    ScopedEnv config_home{"XDG_CONFIG_HOME", dir.c_str()};
+    std::filesystem::create_directories(dir / "lazytmux");
+    const auto path = dir / "lazytmux" / "config.toml";
+    {
+        std::ofstream file{path};
+        file << "[theme]\nfocus_border = '#123456'\n";
+    }
+    auto dependencies = default_dependencies(tmux::SocketSelection{});
+    EXPECT_EQ(dependencies.app.theme.focus_border, (Rgb{0x12, 0x34, 0x56}));
+    {
+        std::ofstream file{path};
+        file << "[theme\n";
+    }
+    dependencies = default_dependencies(tmux::SocketSelection{});
+    EXPECT_EQ(dependencies.app.theme, config::Theme{});
+    EXPECT_FALSE(dependencies.app.startup_warnings.empty());
     std::filesystem::remove_all(dir);
 }
 

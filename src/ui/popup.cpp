@@ -1,3 +1,4 @@
+#include <lazytmux/ui/panel.hpp>
 #include <lazytmux/ui/popup.hpp>
 
 #include <utility>
@@ -36,6 +37,10 @@ const std::string& PopupState::title() const noexcept {
 
 PopupSizing PopupState::sizing() const noexcept {
     return config_.sizing;
+}
+
+const config::Theme& PopupState::theme() const noexcept {
+    return config_.theme;
 }
 
 bool PopupState::closed() const noexcept {
@@ -81,18 +86,17 @@ PopupResult PopupState::handle_common_key(const Key& key) {
 }
 
 ftxui::Element PopupState::render_frame(ftxui::Element body, bool focused) const {
-    auto content = ftxui::vbox({
-        ftxui::text(config_.title) | ftxui::bold,
-        ftxui::separator(),
-        std::move(body) | ftxui::flex,
-    });
-    auto sized = std::move(content) |
+    auto sized = std::move(body) | ftxui::flex |
                  ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, config_.sizing.width) |
                  ftxui::size(ftxui::HEIGHT, ftxui::LESS_THAN, config_.sizing.height);
-    if (focused) {
-        return std::move(sized) | ftxui::borderDouble;
-    }
-    return std::move(sized) | ftxui::border;
+    const auto& palette = config_.theme;
+    return render_titled_border(
+               ftxui::text(config_.title) | ftxui::bold |
+                   ftxui::color(theme_color(focused ? palette.focus_title : palette.header_text)),
+               std::move(sized),
+               theme_color(focused ? palette.focus_border : palette.border_accent),
+               palette.border_style) |
+           ftxui::color(theme_color(palette.body_text)) | ftxui::bgcolor(ftxui::Color::Default);
 }
 
 }  // namespace lazytmux::ui

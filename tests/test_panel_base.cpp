@@ -95,6 +95,36 @@ TEST(PanelRenderTest, FooterShowsErrorWhenPresent) {
     EXPECT_EQ(rendered.find("ready"), std::string::npos);
 }
 
+TEST(PanelRenderTest, BorderDoesNotOverwriteTitleColor) {
+    auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(20), ftxui::Dimension::Fixed(5));
+    const auto title_color = ftxui::Color::RGB(12, 34, 56);
+    const auto border_color = ftxui::Color::RGB(65, 43, 21);
+    ftxui::Render(
+        screen,
+        render_titled_border(
+            ftxui::text("Title") | ftxui::color(title_color), ftxui::text("body"), border_color));
+    EXPECT_EQ(screen.PixelAt(0, 0).foreground_color, border_color);
+    EXPECT_EQ(screen.PixelAt(1, 0).foreground_color, title_color);
+}
+
+TEST(PanelRenderTest, SupportsEveryConfiguredBorderStyle) {
+    const std::vector<std::pair<config::BorderStyle, std::string>> styles{
+        {config::BorderStyle::kPlain, "┌"},
+        {config::BorderStyle::kRounded, "╭"},
+        {config::BorderStyle::kDouble, "╔"},
+        {config::BorderStyle::kThick, "┏"},
+        {config::BorderStyle::kQuadrantInside, "▗"},
+        {config::BorderStyle::kQuadrantOutside, "▛"},
+    };
+    for (const auto& [style, corner] : styles) {
+        auto screen =
+            ftxui::Screen::Create(ftxui::Dimension::Fixed(20), ftxui::Dimension::Fixed(5));
+        ftxui::Render(screen,
+                      render_titled_border(ftxui::text(""), ftxui::text("body"), {}, style));
+        EXPECT_EQ(screen.PixelAt(0, 0).character, corner);
+    }
+}
+
 TEST(PanelRenderTest, ScrollableRowsKeepFocusedLongRowsLeftAligned) {
     const auto rendered =
         render_to_string(render_scrollable_rows({

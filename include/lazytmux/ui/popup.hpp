@@ -2,6 +2,7 @@
 
 #include <lazytmux/ui/action.hpp>
 #include <lazytmux/ui/keybinds.hpp>
+#include <lazytmux/ui/theme.hpp>
 
 #include <ftxui/dom/elements.hpp>
 #include <optional>
@@ -23,6 +24,7 @@ struct PopupConfig {
     bool cancel_enabled{true};
     std::optional<Action> cancel_action;
     PopupSizing sizing{};
+    config::Theme theme{};
 };
 
 struct PopupResult {
@@ -43,6 +45,7 @@ public:
     [[nodiscard]] const std::string& id() const noexcept;
     [[nodiscard]] const std::string& title() const noexcept;
     [[nodiscard]] PopupSizing sizing() const noexcept;
+    [[nodiscard]] const config::Theme& theme() const noexcept;
     [[nodiscard]] bool closed() const noexcept;
 
     [[nodiscard]] PopupResult close();

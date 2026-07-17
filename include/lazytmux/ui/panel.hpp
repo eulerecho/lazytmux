@@ -4,6 +4,7 @@
 #include <lazytmux/filter.hpp>
 #include <lazytmux/ui/keybinds.hpp>
 #include <lazytmux/ui/popups/help.hpp>
+#include <lazytmux/ui/theme.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -156,13 +157,16 @@ template <typename TItem, typename TLabel>
     return out;
 }
 
-[[nodiscard]] ftxui::Element render_footer(std::string_view fallback, const Error* error);
+[[nodiscard]] ftxui::Element render_footer(std::string_view fallback,
+                                           const Error* error,
+                                           const config::Theme& theme = {});
 [[nodiscard]] ftxui::Element render_panel_title(std::string_view title, bool focused);
 [[nodiscard]] ftxui::Element render_scrollable_rows(ftxui::Elements rows);
 [[nodiscard]] ftxui::Element render_titled_border(
     ftxui::Element title,
     ftxui::Element content,
-    std::optional<ftxui::Color> border_color = std::nullopt);
+    std::optional<ftxui::Color> border_color = std::nullopt,
+    config::BorderStyle style = config::BorderStyle::kPlain);
 
 class CommandMetadata {
 public:

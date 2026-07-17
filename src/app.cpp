@@ -81,9 +81,10 @@ ftxui::Element render_status_summary(const AppState& state) {
     return ftxui::vbox(std::move(rows));
 }
 
-ui::PanelLayoutRenderer lazygit_panel_layout(std::function<std::string()> main_title_provider) {
-    return [main_title_provider =
-                std::move(main_title_provider)](std::vector<ui::RenderedPanel> panels) {
+ui::PanelLayoutRenderer lazygit_panel_layout(const config::Theme& theme,
+                                             std::function<std::string()> main_title_provider) {
+    return [theme, main_title_provider = std::move(main_title_provider)](
+               std::vector<ui::RenderedPanel> panels) {
         auto take = [&](std::string_view id) -> ftxui::Element {
             const auto it = std::ranges::find_if(
                 panels, [&](const ui::RenderedPanel& panel) { return panel.id.as_str() == id; });
@@ -101,14 +102,13 @@ ui::PanelLayoutRenderer lazygit_panel_layout(std::function<std::string()> main_t
 
         auto windowed = [&](std::string_view title, std::string_view id) {
             const bool is_focused = focused(id);
-            auto title_element = ftxui::text(std::string{title});
-            auto border_color = std::optional<ftxui::Color>{};
-            if (is_focused) {
-                title_element = title_element | ftxui::color(ftxui::Color::GreenLight);
-                border_color = ftxui::Color::GreenLight;
-            }
+            auto title_element =
+                ftxui::text(std::string{title}) |
+                ftxui::color(ui::theme_color(is_focused ? theme.focus_title : theme.header_text));
+            auto border_color =
+                ui::theme_color(is_focused ? theme.focus_border : theme.border_accent);
             return ui::render_titled_border(
-                std::move(title_element), take(id) | ftxui::flex, border_color);
+                std::move(title_element), take(id) | ftxui::flex, border_color, theme.border_style);
         };
 
         auto footer = ftxui::hbox({
@@ -126,7 +126,7 @@ ui::PanelLayoutRenderer lazygit_panel_layout(std::function<std::string()> main_t
                           ftxui::text(" | "),
                           ftxui::text("?: help"),
                       }) |
-                      ftxui::color(ftxui::Color::Cyan);
+                      ftxui::color(ui::theme_color(theme.status_text));
 
         auto sidebar = ftxui::vbox({
                            windowed("[1]-Status", "status") |
@@ -181,6 +181,8 @@ App::App(AppDependencies dependencies)
                  dependencies_.tmux_runner,
                  dependencies_.run_config,
                  views::MainViewConfig{.current_pane = dependencies_.current_pane}) {
+    state_.theme = dependencies_.theme;
+    shell_.set_theme(dependencies_.theme);
     if (dependencies_.template_materializer) {
         handler_.set_template_materializer(std::move(dependencies_.template_materializer));
     }
@@ -355,8 +357,8 @@ void App::register_panels() {
         .render = [this](bool) { return main_view_.render_body(main_view_context()); },
         .handle_key = [](const ui::Key&) -> std::optional<ui::Action> { return std::nullopt; },
     });
-    shell_.set_panel_layout(
-        lazygit_panel_layout([this] { return main_view_.title(main_view_context()); }));
+    shell_.set_panel_layout(lazygit_panel_layout(
+        state_.theme, [this] { return main_view_.title(main_view_context()); }));
 }
 
 ui::KeyScope App::active_scope() const {
@@ -781,6 +783,7 @@ void App::open_help() {
                 .cancel_enabled = true,
                 .cancel_action = std::nullopt,
                 .sizing = ui::PopupSizing{.width = 72, .height = 18},
+                .theme = state_.theme,
             },
         .commands = keymap_.help_commands(),
         .empty_text = "No commands",
@@ -805,6 +808,7 @@ void App::open_input(InputKind kind,
                 .cancel_enabled = true,
                 .cancel_action = std::nullopt,
                 .sizing = ui::PopupSizing{.width = 64, .height = 8},
+                .theme = state_.theme,
             },
         .prompt = std::move(prompt),
         .initial_value = std::move(initial_value),
@@ -861,6 +865,7 @@ void App::open_confirmation(actions::ConfirmationRequest request) {
                 .cancel_enabled = true,
                 .cancel_action = std::nullopt,
                 .sizing = ui::PopupSizing{.width = 64, .height = 10},
+                .theme = state_.theme,
             },
         .prompt = confirmation_request_->message,
         .yes_action = ui::ClosePopup{.id = confirmation_request_->id},

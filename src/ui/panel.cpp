@@ -1,6 +1,7 @@
 #include <lazytmux/ui/panel.hpp>
 
 #include <algorithm>
+#include <array>
 #include <ftxui/dom/node.hpp>
 #include <ftxui/screen/screen.hpp>
 #include <memory>
@@ -15,9 +16,11 @@ class TitledBorder final : public ftxui::Node {
 public:
     TitledBorder(ftxui::Element title,
                  ftxui::Element content,
-                 std::optional<ftxui::Color> border_color)
+                 std::optional<ftxui::Color> border_color,
+                 config::BorderStyle style)
         : Node(ftxui::Elements{std::move(content), std::move(title)}),
-          border_color_(border_color) {}
+          border_color_(border_color),
+          style_(style) {}
 
     void ComputeRequirement() override {
         Node::ComputeRequirement();
@@ -55,30 +58,31 @@ public:
             return;
         }
 
-        screen.at(box_.x_min, box_.y_min) = "┌";
-        screen.at(box_.x_max, box_.y_min) = "┐";
-        screen.at(box_.x_min, box_.y_max) = "└";
-        screen.at(box_.x_max, box_.y_max) = "┘";
+        const auto glyphs = border_glyphs();
+        screen.at(box_.x_min, box_.y_min) = glyphs[0];
+        screen.at(box_.x_max, box_.y_min) = glyphs[1];
+        screen.at(box_.x_min, box_.y_max) = glyphs[2];
+        screen.at(box_.x_max, box_.y_max) = glyphs[3];
 
         for (int x = box_.x_min + 1; x < box_.x_max; ++x) {
             auto& top = screen.PixelAt(x, box_.y_min);
             auto& bottom = screen.PixelAt(x, box_.y_max);
-            top.character = "─";
-            bottom.character = "─";
-            top.automerge = true;
-            bottom.automerge = true;
+            top.character = glyphs[4];
+            bottom.character = glyphs[5];
+            top.automerge = false;
+            bottom.automerge = false;
         }
         for (int y = box_.y_min + 1; y < box_.y_max; ++y) {
             auto& left = screen.PixelAt(box_.x_min, y);
             auto& right = screen.PixelAt(box_.x_max, y);
-            left.character = "│";
-            right.character = "│";
-            left.automerge = true;
-            right.automerge = true;
+            left.character = glyphs[6];
+            right.character = glyphs[7];
+            left.automerge = false;
+            right.automerge = false;
         }
 
-        children_[1]->Render(screen);
         if (!border_color_.has_value()) {
+            children_[1]->Render(screen);
             return;
         }
         for (int x = box_.x_min; x <= box_.x_max; ++x) {
@@ -89,10 +93,30 @@ public:
             screen.PixelAt(box_.x_min, y).foreground_color = *border_color_;
             screen.PixelAt(box_.x_max, y).foreground_color = *border_color_;
         }
+        children_[1]->Render(screen);
     }
 
 private:
+    std::array<const char*, 8> border_glyphs() const {
+        switch (style_) {
+            case config::BorderStyle::kRounded:
+                return {"╭", "╮", "╰", "╯", "─", "─", "│", "│"};
+            case config::BorderStyle::kDouble:
+                return {"╔", "╗", "╚", "╝", "═", "═", "║", "║"};
+            case config::BorderStyle::kThick:
+                return {"┏", "┓", "┗", "┛", "━", "━", "┃", "┃"};
+            case config::BorderStyle::kQuadrantInside:
+                return {"▗", "▖", "▝", "▘", "▄", "▀", "▐", "▌"};
+            case config::BorderStyle::kQuadrantOutside:
+                return {"▛", "▜", "▙", "▟", "▀", "▄", "▌", "▐"};
+            case config::BorderStyle::kPlain:
+                return {"┌", "┐", "└", "┘", "─", "─", "│", "│"};
+        }
+        return {"┌", "┐", "└", "┘", "─", "─", "│", "│"};
+    }
+
     std::optional<ftxui::Color> border_color_;
+    config::BorderStyle style_;
 };
 
 }  // namespace
@@ -121,12 +145,14 @@ bool apply_filter_key(FilterState& filter, const Key& key) {
     return filter.handle_key(*event);
 }
 
-ftxui::Element render_footer(std::string_view fallback, const Error* error) {
+ftxui::Element render_footer(std::string_view fallback,
+                             const Error* error,
+                             const config::Theme& theme) {
     if (error != nullptr) {
         return ftxui::text("error: " + std::string{error->message()}) |
-               ftxui::color(ftxui::Color::Red);
+               ftxui::color(theme_color(theme.accent_error));
     }
-    return ftxui::text(std::string{fallback}) | ftxui::dim;
+    return ftxui::text(std::string{fallback}) | ftxui::color(theme_color(theme.status_text));
 }
 
 ftxui::Element render_panel_title(std::string_view title, bool focused) {
@@ -143,8 +169,10 @@ ftxui::Element render_scrollable_rows(ftxui::Elements rows) {
 
 ftxui::Element render_titled_border(ftxui::Element title,
                                     ftxui::Element content,
-                                    std::optional<ftxui::Color> border_color) {
-    return std::make_shared<TitledBorder>(std::move(title), std::move(content), border_color);
+                                    std::optional<ftxui::Color> border_color,
+                                    config::BorderStyle style) {
+    return std::make_shared<TitledBorder>(
+        std::move(title), std::move(content), border_color, style);
 }
 
 void CommandMetadata::add(std::string scope, std::string key, std::string description) {

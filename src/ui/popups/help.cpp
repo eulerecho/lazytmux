@@ -90,7 +90,8 @@ ftxui::Element HelpPopup::render(bool focused) const {
         for (std::size_t i = scroll_offset_; i < end; ++i) {
             const auto& row = all_rows[i];
             if (row.group) {
-                rendered.push_back(ftxui::text(scope_label(row.scope)) | ftxui::bold);
+                rendered.push_back(ftxui::text(scope_label(row.scope)) | ftxui::bold |
+                                   ftxui::color(theme_color(state_.theme().header_text)));
             } else {
                 rendered.push_back(ftxui::hbox({
                     ftxui::text(row.key) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 16),

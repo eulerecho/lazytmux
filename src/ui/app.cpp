@@ -56,6 +56,10 @@ void App::set_panel_layout(PanelLayoutRenderer layout) {
     panel_layout_ = std::move(layout);
 }
 
+void App::set_theme(config::Theme theme) {
+    theme_ = theme;
+}
+
 bool App::open_popup(const std::string& id) {
     if (popup_by_id(id) == nullptr) {
         return false;
@@ -140,6 +144,7 @@ ftxui::Element App::render(int width, int height) const {
                                              render_notifications(),
                                          });
 
+    base = std::move(base) | ftxui::color(theme_color(theme_.body_text));
     const auto popup = top_popup();
     if (!popup.has_value()) {
         return base;
@@ -312,7 +317,13 @@ ftxui::Element App::render_notifications() const {
     std::vector<ftxui::Element> rows;
     rows.push_back(ftxui::separator());
     for (const auto& notification : notifications_.active()) {
-        rows.push_back(ftxui::text(notification.text));
+        auto accent = theme_.accent_info;
+        if (notification.severity == NotificationSeverity::kWarning) {
+            accent = theme_.accent_warn;
+        } else if (notification.severity == NotificationSeverity::kError) {
+            accent = theme_.accent_error;
+        }
+        rows.push_back(ftxui::text(notification.text) | ftxui::color(theme_color(accent)));
     }
     return ftxui::vbox(std::move(rows));
 }
