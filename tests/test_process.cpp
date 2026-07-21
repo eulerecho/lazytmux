@@ -62,6 +62,15 @@ TEST(ProcessRunnerTest, OutputLimitTerminatesChild) {
     EXPECT_NE(result.error().message().find("capture limit"), std::string_view::npos);
 }
 
+TEST(ProcessRunnerTest, TimeoutStillAppliesAfterOutputStreamsClose) {
+    const std::vector<std::string> argv{"/bin/sh", "-c", "exec 1>&- 2>&-; sleep 2"};
+    const auto started = std::chrono::steady_clock::now();
+    auto result = run_command(argv, CommandOptions{.timeout = std::chrono::milliseconds{40}});
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().kind(), ErrorKind::kTimeout);
+    EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::milliseconds{500});
+}
+
 TEST(ProcessRunnerTest, StatusIsFalseForNonzeroExit) {
     const std::vector<std::string> argv{"/bin/sh", "-c", "exit 3"};
     auto result = run_command_status(argv);

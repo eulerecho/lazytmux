@@ -5,12 +5,15 @@
 #include <chrono>
 #include <csignal>
 #include <cstring>
+#include <fcntl.h>
 #include <format>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <sys/poll.h>
 #include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -87,34 +90,31 @@ int poll_timeout_ms(Clock::time_point deadline) {
 
 void request_child_termination(pid_t pid) {
     if (pid > 0) {
+        static_cast<void>(::kill(-pid, SIGKILL));
         static_cast<void>(::kill(pid, SIGKILL));
     }
 }
 
 Result<std::array<UniqueFd, 2>> make_pipe(std::string_view label) {
     std::array<int, 2> raw{-1, -1};
-    if (::pipe(raw.data()) != 0) {
+    if (::pipe2(raw.data(), O_CLOEXEC) != 0) {
         return std::unexpected(
             Error{ErrorKind::kIo, errno_message(std::format("failed to create {} pipe", label))});
     }
     return std::array<UniqueFd, 2>{UniqueFd{raw[0]}, UniqueFd{raw[1]}};
 }
 
-[[noreturn]] void child_exec(std::span<const std::string> argv, int stdout_fd, int stderr_fd) {
+[[noreturn]] void child_exec(char* const* argv, int stdout_fd, int stderr_fd) {
+    if (::setpgid(0, 0) != 0) {
+        ::_exit(127);
+    }
     if (::dup2(stdout_fd, STDOUT_FILENO) == -1 || ::dup2(stderr_fd, STDERR_FILENO) == -1) {
         constexpr std::string_view kMsg = "dup2 failed\n";
         static_cast<void>(::write(STDERR_FILENO, kMsg.data(), kMsg.size()));
         ::_exit(127);
     }
 
-    std::vector<char*> exec_argv;
-    exec_argv.reserve(argv.size() + 1);
-    for (const auto& arg : argv) {
-        exec_argv.push_back(const_cast<char*>(arg.c_str()));
-    }
-    exec_argv.push_back(nullptr);
-
-    ::execvp(exec_argv.front(), exec_argv.data());
+    ::execvp(argv[0], argv);
     constexpr std::string_view kMsg = "execvp failed\n";
     static_cast<void>(::write(STDERR_FILENO, kMsg.data(), kMsg.size()));
     ::_exit(127);
@@ -152,12 +152,12 @@ Result<bool> read_once(int fd,
 Result<void> capture_output(UniqueFd& stdout_read,
                             UniqueFd& stderr_read,
                             CommandResult& result,
-                            const CommandOptions& options) {
+                            const CommandOptions& options,
+                            Clock::time_point deadline) {
     std::array<pollfd, 2> fds{
         pollfd{.fd = stdout_read.get(), .events = POLLIN | POLLHUP | POLLERR, .revents = 0},
         pollfd{.fd = stderr_read.get(), .events = POLLIN | POLLHUP | POLLERR, .revents = 0},
     };
-    const auto deadline = Clock::now() + options.timeout;
     std::size_t total_output_bytes = 0;
     int open = 2;
     while (open > 0) {
@@ -206,14 +206,22 @@ Result<void> capture_output(UniqueFd& stdout_read,
     return {};
 }
 
-Result<int> wait_for(pid_t pid) {
+Result<int> wait_for(pid_t pid, std::optional<Clock::time_point> deadline = {}) {
     int status = 0;
     for (;;) {
-        const auto r = ::waitpid(pid, &status, 0);
+        const auto r = ::waitpid(pid, &status, deadline.has_value() ? WNOHANG : 0);
         if (r == pid) {
             break;
         }
         if (r == -1 && errno == EINTR) {
+            continue;
+        }
+        if (r == 0) {
+            if (Clock::now() >= *deadline) {
+                return std::unexpected(
+                    Error{ErrorKind::kTimeout, "child process timed out waiting for exit"});
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
             continue;
         }
         return std::unexpected(
@@ -250,6 +258,13 @@ Result<CommandResult> run_command(std::span<const std::string> argv,
         return std::unexpected(std::move(stderr_pipe).error());
     }
 
+    std::vector<char*> exec_argv;
+    exec_argv.reserve(argv.size() + 1);
+    for (const auto& arg : argv) {
+        exec_argv.push_back(const_cast<char*>(arg.c_str()));
+    }
+    exec_argv.push_back(nullptr);
+    const auto deadline = Clock::now() + options.timeout;
     const pid_t pid = ::fork();
     if (pid < 0) {
         return std::unexpected(
@@ -258,18 +273,22 @@ Result<CommandResult> run_command(std::span<const std::string> argv,
     if (pid == 0) {
         (*stdout_pipe)[0].reset();
         (*stderr_pipe)[0].reset();
-        child_exec(argv, (*stdout_pipe)[1].get(), (*stderr_pipe)[1].get());
+        child_exec(exec_argv.data(), (*stdout_pipe)[1].get(), (*stderr_pipe)[1].get());
     }
 
     (*stdout_pipe)[1].reset();
     (*stderr_pipe)[1].reset();
 
     CommandResult result;
-    auto captured = capture_output((*stdout_pipe)[0], (*stderr_pipe)[0], result, options);
+    auto captured = capture_output((*stdout_pipe)[0], (*stderr_pipe)[0], result, options, deadline);
     if (!captured) {
         request_child_termination(pid);
     }
-    auto exit_code = wait_for(pid);
+    auto exit_code = wait_for(pid, deadline);
+    if (!exit_code && exit_code.error().kind() == ErrorKind::kTimeout) {
+        request_child_termination(pid);
+        (void)wait_for(pid);
+    }
     if (!captured) {
         return std::unexpected(std::move(captured).error());
     }
