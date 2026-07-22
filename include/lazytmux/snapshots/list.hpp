@@ -2,6 +2,7 @@
 
 #include <lazytmux/error.hpp>
 #include <lazytmux/snapshots/timestamp.hpp>
+#include <lazytmux/tmux/commands.hpp>
 
 #include <cstdint>
 #include <filesystem>
@@ -50,6 +51,13 @@ struct Snapshot {
 /// @return Directory path, or `std::nullopt` when no home-like
 ///         value is available.
 [[nodiscard]] std::optional<std::filesystem::path> default_resurrect_dir();
+
+/// @brief Resolve the selected server's @resurrect-dir, falling back to standard directories.
+/// @param runner Runner used to query the selected tmux server.
+/// @param config Server selection and command limits.
+/// @return Expanded path, or an error when the server cannot be queried.
+[[nodiscard]] Result<std::optional<std::filesystem::path>> server_resurrect_dir(
+    const tmux::CommandRunner& runner, const tmux::RunConfig& config);
 
 /// @brief Parse one tmux-resurrect save file body.
 /// @param path Snapshot file path. Filename must be a

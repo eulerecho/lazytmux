@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lazytmux/error.hpp>
+#include <lazytmux/io/process.hpp>
 
 #include <filesystem>
 #include <future>
@@ -21,6 +22,12 @@ struct RestoreConfig {
 
     /// @brief Candidate restore script paths, in priority order.
     std::vector<std::filesystem::path> script_candidates;
+
+    /// @brief Explicit tmux server for restore commands. Empty inherits TMUX.
+    std::optional<std::filesystem::path> socket_path{};
+
+    /// @brief Bounded restore execution; slow layouts can take longer than ordinary tmux commands.
+    io::CommandOptions command_options{.timeout = std::chrono::seconds{120}};
 };
 
 /// @brief Locate the tmux-resurrect restore script.

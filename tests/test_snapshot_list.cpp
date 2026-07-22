@@ -66,6 +66,22 @@ TEST(SnapshotListTest, ResolvesXdgBeforeHome) {
     EXPECT_EQ(*dir, std::filesystem::path("/xdg/tmux/resurrect"));
 }
 
+TEST(SnapshotListTest, UsesSelectedServersConfiguredDirectory) {
+    tmux::CommandRunner runner;
+    runner.run = [](std::span<const std::string> args,
+                    const tmux::RunConfig& config) -> Result<std::string> {
+        EXPECT_EQ(args[0], "show-option");
+        EXPECT_EQ(args[2], "@resurrect-dir");
+        EXPECT_EQ(config.socket.value, "alternate");
+        return "/tmp/custom snapshots\n";
+    };
+    tmux::RunConfig config;
+    config.socket = tmux::SocketSelection::named("alternate");
+    const auto dir = server_resurrect_dir(runner, config);
+    ASSERT_TRUE(dir.has_value());
+    EXPECT_EQ(*dir, std::filesystem::path{"/tmp/custom snapshots"});
+}
+
 TEST(SnapshotListTest, ListsSnapshotsNewestFirstAndSkipsNoise) {
     TempDir tmp;
     {

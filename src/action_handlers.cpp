@@ -531,7 +531,7 @@ Result<void> ActionHandler::restore_snapshot_confirmed(const RestoreSnapshot& ac
         return fail(std::move(restored).error());
     }
 
-    notify_info("Restored snapshot", "snapshot");
+    notify_info("Started snapshot restore", "snapshot");
     request_refresh();
     return {};
 }

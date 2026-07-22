@@ -16,11 +16,13 @@
 #include <filesystem>
 #include <format>
 #include <ftxui/component/component.hpp>
+#include <ftxui/component/loop.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/screen/terminal.hpp>
 #include <optional>
 #include <span>
 #include <string>
+#include <thread>
 #include <unistd.h>
 #include <utility>
 
@@ -107,6 +109,9 @@ Result<void> run_interactive_loop(App& app) {
         return app.render(size.dimx, size.dimy);
     });
     component = ftxui::CatchEvent(component, [&](const ftxui::Event& event) {
+        if (event == ftxui::Event::Custom) {
+            return true;
+        }
         const auto key = ui::key_from_ftxui(event);
         if (!key.has_value()) {
             return false;
@@ -119,7 +124,12 @@ Result<void> run_interactive_loop(App& app) {
         return handled;
     });
 
-    screen.Loop(component);
+    ftxui::Loop loop{&screen, component};
+    while (!loop.HasQuitted()) {
+        screen.PostEvent(ftxui::Event::Custom);
+        loop.RunOnce();
+        std::this_thread::sleep_for(std::chrono::milliseconds{50});
+    }
     return {};
 }
 
@@ -170,7 +180,15 @@ Dependencies default_dependencies(const tmux::SocketSelection& socket) {
         .app = AppDependencies{
             .tmux_runner = runner,
             .run_config = run_config,
-            .snapshot_lister = snapshots::list_snapshots,
+            .snapshot_lister = [runner, run_config]() -> Result<std::vector<snapshots::Snapshot>> {
+                auto dir = snapshots::server_resurrect_dir(runner, run_config);
+                if (!dir) {
+                    return std::unexpected(std::move(dir).error());
+                }
+                return *dir ? snapshots::list_snapshots_in(**dir)
+                            : Result<std::vector<snapshots::Snapshot>>{
+                                  std::vector<snapshots::Snapshot>{}};
+            },
             .template_materializer = make_template_materializer(runner, run_config),
             .snapshot_restorer = {},
             .snapshot_deleter =

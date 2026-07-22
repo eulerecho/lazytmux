@@ -1,6 +1,7 @@
 #include <lazytmux/snapshots/list.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <expected>
 #include <filesystem>
@@ -13,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <unistd.h>
 #include <utility>
 
 namespace lazytmux::snapshots {
@@ -79,7 +81,44 @@ std::optional<std::filesystem::path> resolve_resurrect_dir(
 }
 
 std::optional<std::filesystem::path> default_resurrect_dir() {
+    if (const auto home = getenv_view("HOME"); home && !home->empty()) {
+        const auto legacy = std::filesystem::path{*home} / ".tmux" / "resurrect";
+        std::error_code ec;
+        if (std::filesystem::is_directory(legacy, ec)) {
+            return legacy;
+        }
+    }
     return resolve_resurrect_dir(getenv_view("XDG_DATA_HOME"), getenv_view("HOME"));
+}
+
+Result<std::optional<std::filesystem::path>> server_resurrect_dir(const tmux::CommandRunner& runner,
+                                                                  const tmux::RunConfig& config) {
+    const std::vector<std::string> args{"show-option", "-gqv", "@resurrect-dir"};
+    auto value = runner.run(args, config);
+    if (!value) {
+        return std::unexpected(std::move(value).error());
+    }
+    while (!value->empty() && (value->back() == '\n' || value->back() == '\r')) {
+        value->pop_back();
+    }
+    if (value->empty()) {
+        return default_resurrect_dir();
+    }
+    const auto replace = [&](std::string_view token, std::string_view replacement) {
+        std::size_t pos = 0;
+        while ((pos = value->find(token, pos)) != std::string::npos) {
+            value->replace(pos, token.size(), replacement);
+            pos += replacement.size();
+        }
+    };
+    const auto home = getenv_view("HOME").value_or("");
+    replace("$HOME", home);
+    replace("~", home);
+    std::array<char, 256> hostname{};
+    if (::gethostname(hostname.data(), hostname.size() - 1) == 0) {
+        replace("$HOSTNAME", hostname.data());
+    }
+    return std::filesystem::path{*value};
 }
 
 Result<Snapshot> parse_snapshot_text(std::filesystem::path path, std::string_view text) {

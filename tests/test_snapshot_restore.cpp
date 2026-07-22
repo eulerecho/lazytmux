@@ -97,6 +97,35 @@ TEST(SnapshotRestoreTest, NonzeroScriptExitReturnsError) {
     EXPECT_NE(restored.error().message().find("code 7"), std::string_view::npos);
 }
 
+TEST(SnapshotRestoreTest, SelectedSocketIsPassedWithoutShellInterpolation) {
+    TempDir tmp;
+    const auto snapshot = tmp.path() / "tmux_resurrect_20260415T004643.txt";
+    std::ofstream(snapshot) << "state\t2\n";
+    const auto script = write_script(
+        tmp.path(),
+        "[ \"$TMUX\" = '/tmp/selected socket;literal.sock,0,0' ] && [ -z \"$TMUX_PANE\" ]\n");
+    RestoreConfig config;
+    config.script_candidates = {script};
+    config.socket_path = "/tmp/selected socket;literal.sock";
+    const auto restored = restore_snapshot(snapshot, config);
+    ASSERT_TRUE(restored.has_value()) << restored.error().display();
+}
+
+TEST(SnapshotRestoreTest, TimeoutRollsBackLastSymlink) {
+    TempDir tmp;
+    const auto snapshot = tmp.path() / "tmux_resurrect_20260415T004643.txt";
+    std::ofstream(snapshot) << "state\t2\n";
+    const auto previous = tmp.path() / "previous.txt";
+    std::filesystem::create_symlink(previous, tmp.path() / "last");
+    RestoreConfig config;
+    config.script_candidates = {write_script(tmp.path(), "exec 1>&- 2>&-; sleep 2\n")};
+    config.command_options.timeout = std::chrono::milliseconds{40};
+    const auto restored = restore_snapshot(snapshot, config);
+    ASSERT_FALSE(restored.has_value());
+    EXPECT_EQ(restored.error().kind(), ErrorKind::kTimeout);
+    EXPECT_EQ(std::filesystem::read_symlink(tmp.path() / "last"), previous);
+}
+
 TEST(SnapshotRestoreTest, MissingSnapshotReturnsErrorBeforeRunningScript) {
     TempDir tmp;
     const auto snapshot = tmp.path() / "tmux_resurrect_20260415T004643.txt";

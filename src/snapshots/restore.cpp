@@ -25,6 +25,7 @@ std::vector<std::filesystem::path> default_script_candidates() {
     const auto base = std::filesystem::path{home};
     return {
         base / ".tmux" / "plugins" / "tmux-resurrect" / "scripts" / "restore.sh",
+        base / ".config" / "tmux" / "plugins" / "tmux-resurrect" / "scripts" / "restore.sh",
         base / ".local" / "share" / "tmux" / "plugins" / "tmux-resurrect" / "scripts" /
             "restore.sh",
     };
@@ -183,13 +184,23 @@ Result<void> restore_snapshot(const std::filesystem::path& snapshot_path,
         return std::unexpected(std::move(previous).error());
     }
 
-    auto replaced = replace_last(last, snapshot_path);
+    auto absolute_path = std::filesystem::absolute(snapshot_path, status_ec);
+    if (status_ec) {
+        return std::unexpected(
+            Error{ErrorKind::kIo, "failed to resolve snapshot path: " + status_ec.message()});
+    }
+    auto replaced = replace_last(last, absolute_path);
     if (!replaced) {
         return fail_with_rollback(std::move(replaced).error(), last, *previous);
     }
 
-    const std::vector<std::string> argv{config.shell, script->string()};
-    auto result = io::run_command(argv);
+    std::vector<std::string> argv;
+    if (config.socket_path.has_value()) {
+        argv = {"/usr/bin/env", "TMUX=" + config.socket_path->string() + ",0,0", "TMUX_PANE="};
+    }
+    argv.push_back(config.shell);
+    argv.push_back(script->string());
+    auto result = io::run_command(argv, config.command_options);
     if (!result) {
         return fail_with_rollback(std::move(result).error(), last, *previous);
     }

@@ -81,6 +81,7 @@ std::vector<std::filesystem::path> default_save_script_candidates() {
     const auto base = std::filesystem::path{home};
     return {
         base / ".tmux" / "plugins" / "tmux-resurrect" / "scripts" / "save.sh",
+        base / ".config" / "tmux" / "plugins" / "tmux-resurrect" / "scripts" / "save.sh",
         base / ".local" / "share" / "tmux" / "plugins" / "tmux-resurrect" / "scripts" / "save.sh",
     };
 }

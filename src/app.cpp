@@ -203,7 +203,8 @@ Result<void> App::refresh_all() {
     (void)remember_first_error(first_error, sessions_.refresh());
     (void)remember_first_error(first_error, windows_.refresh());
     (void)remember_first_error(first_error, panes_.refresh());
-    (void)remember_first_error(first_error, snapshots_.refresh());
+    // An unavailable optional snapshot directory must not block tmux management.
+    (void)snapshots_.refresh();
     (void)remember_first_error(first_error, main_view_.refresh());
     if (first_error.has_value()) {
         return std::unexpected(std::move(*first_error));
@@ -505,6 +506,12 @@ views::MainViewContext App::main_view_context() const {
 }
 
 Result<void> App::dispatch_app_action(const actions::Action& action, std::int64_t now_ms) {
+    if (restore_worker_.has_value() && (std::holds_alternative<actions::Quit>(action) ||
+                                        std::holds_alternative<actions::AttachSession>(action) ||
+                                        std::holds_alternative<actions::SwitchSession>(action) ||
+                                        std::holds_alternative<actions::DeleteSnapshot>(action))) {
+        return fail_app_action("Wait for snapshot restore to finish (up to 120 seconds)", now_ms);
+    }
     return std::visit(
         [&](const auto& concrete) -> Result<void> {
             using T = std::decay_t<decltype(concrete)>;
@@ -706,7 +713,25 @@ Result<void> App::start_snapshot_restore(const actions::RestoreSnapshot& action)
         return result;
     }
 
-    restore_worker_ = snapshots::restore_snapshot_async(action.path);
+    const std::vector<std::string> args{"display-message", "-p", "#{socket_path}"};
+    auto socket = dependencies_.tmux_runner.run(args, dependencies_.run_config);
+    if (!socket.has_value()) {
+        auto failure = Result<void>{std::unexpected(std::move(socket).error())};
+        state_.finish_snapshot_restore(failure);
+        return failure;
+    }
+    while (!socket->empty() && (socket->back() == '\n' || socket->back() == '\r')) {
+        socket->pop_back();
+    }
+    if (socket->empty()) {
+        auto failure = Result<void>{
+            std::unexpected(Error{ErrorKind::kInvalidInput, "tmux returned an empty socket path"})};
+        state_.finish_snapshot_restore(failure);
+        return failure;
+    }
+    snapshots::RestoreConfig config;
+    config.socket_path = std::move(*socket);
+    restore_worker_ = snapshots::restore_snapshot_async(action.path, std::move(config));
     return {};
 }
 

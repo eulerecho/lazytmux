@@ -186,6 +186,21 @@ TEST(TuiRunTest, RefreshesBeforeRunningLoop) {
     EXPECT_TRUE(harness.exec_calls.empty());
 }
 
+TEST(TuiRunTest, SnapshotReadErrorDoesNotBlockSessionManagement) {
+    Harness harness;
+    auto dependencies = harness.dependencies();
+    dependencies.app.snapshot_lister = []() -> Result<std::vector<snapshots::Snapshot>> {
+        return std::unexpected(Error{ErrorKind::kIo, "snapshot directory unreadable"});
+    };
+    dependencies.loop = [](App& app) -> Result<void> {
+        EXPECT_FALSE(app.state().sessions().empty());
+        EXPECT_NE(app.state().refresh_error(PanelKind::kSnapshots), nullptr);
+        EXPECT_TRUE(app.handle_key(ui::Key::character('q'), 100));
+        return {};
+    };
+    EXPECT_TRUE(run(std::move(dependencies)).has_value());
+}
+
 TEST(TuiDependenciesTest, HostingPaneIsNotReusedForAnotherServer) {
     ScopedEnv tmux{"TMUX", "/tmp/lazytmux-host.sock,12345,7"};
     ScopedEnv pane{"TMUX_PANE", "%7"};
