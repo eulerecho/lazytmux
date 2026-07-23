@@ -543,6 +543,11 @@ Result<void> App::dispatch_app_action(const actions::Action& action, std::int64_
             } else if constexpr (std::is_same_v<T, actions::AttachSession>) {
                 return dispatch_handler_action(action, concrete.session, now_ms);
             } else if constexpr (std::is_same_v<T, actions::SwitchSession>) {
+                if (!dependencies_.inside_tmux) {
+                    return fail_app_action(
+                        "Switch needs a client on this server; use Enter in Sessions to attach",
+                        now_ms);
+                }
                 return dispatch_handler_action(action, visit_session_for(concrete), now_ms);
             } else if constexpr (std::is_same_v<T, actions::AttachSelectedSession>) {
                 if (!state_.selected_session().has_value()) {

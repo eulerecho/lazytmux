@@ -153,7 +153,7 @@ bool has_selection_pixel(const ftxui::Screen& screen, int max_x) {
     return false;
 }
 
-App make_app(FakeRunner& fake) {
+App make_app(FakeRunner& fake, bool inside_tmux = false) {
     return App{AppDependencies{
         .tmux_runner = fake.command_runner(),
         .run_config = {},
@@ -166,6 +166,7 @@ App make_app(FakeRunner& fake) {
         .snapshot_restorer = {},
         .snapshot_deleter = {},
         .session_visit_recorder = {},
+        .inside_tmux = inside_tmux,
         .current_pane = {},
     }};
 }
@@ -490,7 +491,7 @@ TEST(AppAssemblyTest, PanelKeybindSwitchesSelectedSessionWhenInsideTmux) {
 
 TEST(AppAssemblyTest, PanelKeybindSwitchesSelectedWindowAndPane) {
     FakeRunner fake;
-    auto app = make_app(fake);
+    auto app = make_app(fake, true);
     ASSERT_TRUE(app.refresh_all().has_value());
 
     EXPECT_TRUE(app.handle_key(ui::Key::character('3'), 100));
@@ -500,7 +501,7 @@ TEST(AppAssemblyTest, PanelKeybindSwitchesSelectedWindowAndPane) {
               (std::vector<std::string>{"tmux", "switch-client", "-t", "@1"}));
 
     FakeRunner pane_fake;
-    auto pane_app = make_app(pane_fake);
+    auto pane_app = make_app(pane_fake, true);
     ASSERT_TRUE(pane_app.refresh_all().has_value());
     EXPECT_TRUE(pane_app.handle_key(ui::Key::character('4'), 120));
     EXPECT_TRUE(pane_app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 130));
@@ -525,6 +526,7 @@ TEST(AppAssemblyTest, ExitActionsRecordSessionVisit) {
             visits.emplace_back(session.as_str());
             return {};
         },
+        .inside_tmux = true,
         .current_pane = {},
     }};
     ASSERT_TRUE(app.refresh_all().has_value());
@@ -600,6 +602,18 @@ TEST(AppAssemblyTest, SnapshotRestoreCompletionIsPublishedOnTick) {
     EXPECT_EQ(restored[0], std::filesystem::path{"/tmp/tmux_resurrect_20260503T150000.txt"});
     EXPECT_EQ(app.state().snapshot_restore().status, SnapshotRestoreStatus::kSucceeded);
     EXPECT_NE(render_to_string(app).find("restore: Restore complete"), std::string::npos);
+}
+
+TEST(AppAssemblyTest, SwitchingOutsideSelectedServerKeepsTuiOpen) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all().has_value());
+    const auto switched = app.handle_action(
+        actions::SwitchSession{.target = tmux::SessionName::from_validated("dev")}, 100);
+    EXPECT_FALSE(switched.has_value());
+    EXPECT_FALSE(app.quit_requested());
+    EXPECT_FALSE(app.exit_request().has_value());
+    EXPECT_NE(render_to_string(app).find("Switch needs a client"), std::string::npos);
 }
 
 TEST(AppAssemblyTest, ConfirmationOverlayAcceptsPendingKillSession) {

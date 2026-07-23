@@ -202,13 +202,21 @@ Dependencies default_dependencies(const tmux::SocketSelection& socket) {
                 }
                 return frecency::record_session_visit(*path, session, now_unix_seconds());
             },
-            .inside_tmux = is_inside_tmux(),
+            .inside_tmux = targets_current_server(socket),
             .current_pane = current_pane_from_environment(socket),
             .tmux_ancestor_count = nesting::count_tmux_in_walk(
                 static_cast<std::uint32_t>(::getpid()), proc::make_proc_walker()),
         },
-        .replace_process =
-            [](std::span<const std::string> argv) { return exec::replace_process(argv); },
+        .replace_process = [clear_host = is_inside_tmux() && !targets_current_server(socket)](
+                               std::span<const std::string> argv) -> Result<void> {
+            if (clear_host) {
+                std::vector<std::string> clean_argv{
+                    "/usr/bin/env", "-u", "TMUX", "-u", "TMUX_PANE"};
+                clean_argv.insert(clean_argv.end(), argv.begin(), argv.end());
+                return exec::replace_process(clean_argv);
+            }
+            return exec::replace_process(argv);
+        },
         .loop = run_interactive_loop,
     };
     auto loaded = config::load_config();

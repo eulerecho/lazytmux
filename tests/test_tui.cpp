@@ -205,8 +205,10 @@ TEST(TuiDependenciesTest, HostingPaneIsNotReusedForAnotherServer) {
     ScopedEnv tmux{"TMUX", "/tmp/lazytmux-host.sock,12345,7"};
     ScopedEnv pane{"TMUX_PANE", "%7"};
     const auto other = default_dependencies(tmux::SocketSelection::path("/tmp/other.sock"));
+    EXPECT_FALSE(other.app.inside_tmux);
     EXPECT_FALSE(other.app.current_pane.has_value());
     const auto same = default_dependencies(tmux::SocketSelection::path("/tmp/lazytmux-host.sock"));
+    EXPECT_TRUE(same.app.inside_tmux);
     ASSERT_TRUE(same.app.current_pane.has_value());
     EXPECT_EQ(same.app.current_pane->as_str(), "%7");
 }
