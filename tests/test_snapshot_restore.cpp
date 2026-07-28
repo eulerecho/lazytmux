@@ -94,7 +94,7 @@ TEST(SnapshotRestoreTest, NonzeroScriptExitReturnsError) {
                                      });
     ASSERT_FALSE(restored.has_value());
     EXPECT_EQ(restored.error().kind(), ErrorKind::kExternalCommandFailure);
-    EXPECT_NE(restored.error().message().find("code 7"), std::string_view::npos);
+    EXPECT_NE(restored.error().message().find("exit 7"), std::string_view::npos);
 }
 
 TEST(SnapshotRestoreTest, SelectedSocketIsPassedWithoutShellInterpolation) {
@@ -124,6 +124,20 @@ TEST(SnapshotRestoreTest, TimeoutRollsBackLastSymlink) {
     ASSERT_FALSE(restored.has_value());
     EXPECT_EQ(restored.error().kind(), ErrorKind::kTimeout);
     EXPECT_EQ(std::filesystem::read_symlink(tmp.path() / "last"), previous);
+}
+
+TEST(SnapshotRestoreTest, ScriptErrorsAreNotReportedAsSuccessEvenWithZeroExit) {
+    TempDir tmp;
+    const auto snapshot = tmp.path() / "tmux_resurrect_20260415T004643.txt";
+    std::ofstream(snapshot) << "state\t2\n";
+    RestoreConfig config;
+    config.script_candidates = {
+        write_script(tmp.path(), "echo 'ambiguous redirect' >&2; exit 0\n")};
+    const auto restored = restore_snapshot(snapshot, config);
+    ASSERT_FALSE(restored.has_value());
+    EXPECT_EQ(restored.error().kind(), ErrorKind::kExternalCommandFailure);
+    EXPECT_NE(restored.error().message().find("ambiguous redirect"), std::string_view::npos);
+    EXPECT_FALSE(std::filesystem::is_symlink(tmp.path() / "last"));
 }
 
 TEST(SnapshotRestoreTest, MissingSnapshotReturnsErrorBeforeRunningScript) {

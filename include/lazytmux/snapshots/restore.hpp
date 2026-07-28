@@ -43,7 +43,9 @@ struct RestoreConfig {
 ///         the restore script exits with code 0.
 /// @return @ref Error on missing parent directory, symlink
 ///         update failure, missing restore script, spawn failure,
-///         or non-zero restore script exit.
+///         non-zero restore script exit, or script stderr output.
+/// @note Rollback restores only the `last` link. It cannot undo tmux changes
+///       made by a script before it failed.
 [[nodiscard]] Result<void> restore_snapshot(const std::filesystem::path& snapshot_path,
                                             const RestoreConfig& config = {});
 

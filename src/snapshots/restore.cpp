@@ -204,11 +204,11 @@ Result<void> restore_snapshot(const std::filesystem::path& snapshot_path,
     if (!result) {
         return fail_with_rollback(std::move(result).error(), last, *previous);
     }
-    if (result->exit_code != 0) {
+    if (result->exit_code != 0 || !result->stderr_text.empty()) {
         return fail_with_rollback(
             Error{
                 ErrorKind::kExternalCommandFailure,
-                std::format("restore script exited with code {}: {}",
+                std::format("restore script reported an error (exit {}): {}",
                             result->exit_code,
                             result->stderr_text),
             },
