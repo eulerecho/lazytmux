@@ -19,34 +19,54 @@ jobs:
       - name: Install LLVM
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-19 llvm-19 g++
+          sudo apt-get install -y clang-19 llvm-19 g++ tmux
 
       - name: Sync dev tooling
         run: uv sync --group dev
 
-      - name: Conan install (Debug, ASan + UBSan)
+      - name: Configure (Debug, ASan + UBSan)
         run: |
           uv run conan profile detect --force
-          uv run conan install . \
-            -s build_type=Debug \
-            -s compiler=clang \
-            -s compiler.version=19 \
-            -s compiler.libcxx=libstdc++11 \
-            -s compiler.cppstd=23 \
-            -o '&:enable_asan=True' -o '&:enable_ubsan=True' \
-            --build=missing
-
-      - name: Configure
-        run: cmake --preset conan-enable_tsan_false-enable_coverage_false-debug
+          LAZYTMUX_SKIP_UV_SYNC=1 LAZYTMUX_ASAN=1 LAZYTMUX_UBSAN=1 ./scripts/configure.sh Debug
 
       - name: Format check
         run: ./scripts/format.sh --check
 
       - name: Build
-        run: cmake --build --preset conan-enable_tsan_false-enable_coverage_false-debug
+        run: ./scripts/build.sh Debug
 
       - name: Test
-        run: ctest --preset conan-enable_tsan_false-enable_coverage_false-debug --output-on-failure
+        run: ./scripts/test.sh Debug
+
+      - name: Live tmux tests
+        run: ./scripts/test.sh Debug -L live
+
+  release-install:
+    runs-on: ubuntu-24.04
+    env:
+      CC: clang-19
+      CXX: clang++-19
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Install toolchain and tmux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-19 llvm-19 g++ tmux
+      - name: Configure Release
+        run: |
+          uv sync --group dev
+          uv run conan profile detect --force
+          LAZYTMUX_SKIP_UV_SYNC=1 ./scripts/configure.sh Release
+      - name: Build
+        run: ./scripts/build.sh Release
+      - name: Test installed binary
+        run: |
+          prefix="$(mktemp -d /tmp/lazytmux-install.XXXXXX)"
+          cmake --install build/enable_tsan_false-enable_coverage_false/Release --prefix "$prefix"
+          "$prefix/bin/lazytmux" --help
+          "$prefix/bin/lazytmux" --version
+          LAZYTMUX_TEST_BINARY="$prefix/bin/lazytmux" ./scripts/test.sh Release -L live
 
   coverage:
     runs-on: ubuntu-24.04
@@ -88,9 +108,3 @@ jobs:
         with:
           name: coverage-report
           path: build/coverage
-
-  # TODO: add a tsan job once threading lands.
-  # TODO: add macos-14 + clang lanes once cross-platform source
-  # surface exists to exercise.
-  # TODO: wire clang-tidy as a CI step against compile_commands.json
-  # once there is real source to lint.

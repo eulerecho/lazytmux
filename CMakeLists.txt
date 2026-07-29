@@ -261,7 +261,7 @@ if(LAZYTMUX_BUILD_TESTS)
 
     gtest_discover_tests(test_live_tmux
         DISCOVERY_MODE PRE_TEST
-        PROPERTIES LABELS live
+        PROPERTIES LABELS live TIMEOUT 45
     )
 endif()
 

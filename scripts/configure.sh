@@ -85,6 +85,12 @@ if [[ -n "${LAZYTMUX_CONAN_COMPILER_LIBCXX:-}" ]]; then
 fi
 
 conan_extra=()
+if lazytmux_enabled "${LAZYTMUX_ASAN:-0}"; then
+    conan_extra+=(-o "&:enable_asan=True")
+fi
+if lazytmux_enabled "${LAZYTMUX_UBSAN:-0}"; then
+    conan_extra+=(-o "&:enable_ubsan=True")
+fi
 build_tests="false"
 if lazytmux_enabled "${LAZYTMUX_BUILD_TESTS:-1}"; then
     build_tests="true"
@@ -121,4 +127,4 @@ if [[ -f "${cache_path}" && -n "${CXX:-}" ]]; then
 fi
 
 uv run conan install . "${conan_settings[@]}" "${conan_extra[@]}" --build=missing
-cmake --preset "$(lazytmux_preset_name "${build_type}")"
+cmake --fresh --preset "$(lazytmux_preset_name "${build_type}")"

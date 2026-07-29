@@ -23,4 +23,4 @@ if [[ "${LAZYTMUX_E2E:-0}" != "1" && "${has_label_filter}" == "0" ]]; then
     ctest_args+=("-LE" "live")
 fi
 
-ctest --preset "$(lazytmux_preset_name "${build_type}")" --output-on-failure "${ctest_args[@]}"
+ctest --preset "$(lazytmux_preset_name "${build_type}")" --output-on-failure --no-tests=error "${ctest_args[@]}"
