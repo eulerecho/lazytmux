@@ -18,6 +18,7 @@
 #include <fstream>
 #include <ftxui/screen/screen.hpp>
 #include <gtest/gtest.h>
+#include <iostream>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -37,8 +38,13 @@ namespace {
 
 using namespace std::chrono_literals;
 
-constexpr int kPollAttempts = 50;
+constexpr int kPollAttempts = 150;
 constexpr auto kPollDelay = 20ms;
+
+std::string lazytmux_binary() {
+    const char* installed = std::getenv("LAZYTMUX_TEST_BINARY");
+    return installed != nullptr && *installed != '\0' ? installed : LAZYTMUX_BINARY_PATH;
+}
 
 bool tmux_available() {
     auto version = io::run_command(std::vector<std::string>{"tmux", "-V"});
@@ -91,6 +97,10 @@ public:
         const std::vector<std::string> args{"kill-server"};
         auto ignored = tmux::run_status(args, config_);
         (void)ignored;
+        if (::testing::Test::HasFailure()) {
+            std::cerr << "Preserved failed live-test files: " << root_ << '\n';
+            return;
+        }
         std::filesystem::remove_all(root_);
     }
 
@@ -201,6 +211,9 @@ bool capture_eventually_contains(const tmux::PaneId& pane,
         }
         std::this_thread::sleep_for(kPollDelay);
     }
+    if (auto captured = tmux::capture_pane(pane, config); captured) {
+        std::cerr << "Expected pane text: " << needle << "\nActual pane:\n" << *captured << '\n';
+    }
     return false;
 }
 
@@ -231,7 +244,7 @@ void write_file(const std::filesystem::path& path, std::string_view contents) {
 std::vector<std::string> lazytmux_argv(const LiveTmuxServer& server,
                                        std::vector<std::string> args) {
     std::vector<std::string> argv{
-        std::string{LAZYTMUX_BINARY_PATH},
+        lazytmux_binary(),
         "-S",
         server.config().socket.value,
     };
@@ -246,8 +259,7 @@ Result<io::CommandResult> run_lazytmux(const LiveTmuxServer& server,
 }
 
 TEST(LiveTmuxTest, CliBinaryPrintsVersion) {
-    auto version =
-        io::run_command(std::vector<std::string>{std::string{LAZYTMUX_BINARY_PATH}, "--version"});
+    auto version = io::run_command(std::vector<std::string>{lazytmux_binary(), "--version"});
     ASSERT_TRUE(version.has_value()) << version.error().display();
     EXPECT_EQ(version->exit_code, 0) << version->stderr_text;
     EXPECT_NE(version->stdout_text.find("lazytmux "), std::string::npos);
@@ -533,16 +545,67 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
     ASSERT_TRUE(host.start().has_value());
     ASSERT_TRUE(target.start().has_value());
     const auto home = target.root() / "home";
-    const auto snapshots_dir = target.root() / "custom snapshots";
-    write_file(snapshots_dir / "tmux_resurrect_20260701T120000.txt", "state\t2\n");
-    write_file(home / ".tmux/plugins/tmux-resurrect/scripts/restore.sh",
-               "sleep 0.2\ntmux set-option -g @beta-restore complete\n");
+    const char* real_plugin = std::getenv("LAZYTMUX_TEST_RESURRECT_ROOT");
+    const auto snapshots_dir =
+        target.root() / (real_plugin != nullptr ? "snapshots" : "custom snapshots");
+    const auto plugin = home / ".tmux/plugins/tmux-resurrect";
+    if (real_plugin != nullptr && *real_plugin != '\0') {
+        ASSERT_TRUE(std::filesystem::is_regular_file(std::filesystem::path{real_plugin} /
+                                                     "scripts/restore.sh"));
+        std::filesystem::create_directories(plugin.parent_path());
+        std::filesystem::create_directory_symlink(real_plugin, plugin);
+    } else {
+        write_file(snapshots_dir / "tmux_resurrect_20260701T120000.txt", "state\t2\n");
+        write_file(plugin / "scripts/restore.sh",
+                   "sleep 0.2\ntmux set-option -g @beta-restore complete\n");
+    }
     write_file(home / "config/lazytmux/config.toml",
                "[theme]\nfocus_border = '#123456'\nborder_style = 'double'\n");
     auto configured = tmux::run_status(
         std::vector<std::string>{"set-option", "-g", "@resurrect-dir", snapshots_dir.string()},
         target.config());
     ASSERT_TRUE(configured && *configured);
+    const auto restored_session = target.session("restore_me");
+    if (real_plugin != nullptr && *real_plugin != '\0') {
+        auto client = tmux::run_status(
+            std::vector<std::string>{"new-window",
+                                     "-d",
+                                     "-t",
+                                     std::string{host.session("bootstrap").as_str()},
+                                     "/usr/bin/env",
+                                     "-u",
+                                     "TMUX",
+                                     "-u",
+                                     "TMUX_PANE",
+                                     "tmux",
+                                     "-S",
+                                     target.config().socket.value,
+                                     "attach-session",
+                                     "-t",
+                                     std::string{target.session("bootstrap").as_str()}},
+            host.config());
+        ASSERT_TRUE(client && *client);
+        bool attached = false;
+        for (int attempt = 0; attempt < kPollAttempts; ++attempt) {
+            const auto clients = tmux::list_clients(target.config());
+            if (clients && !clients->empty()) {
+                attached = true;
+                break;
+            }
+            std::this_thread::sleep_for(kPollDelay);
+        }
+        ASSERT_TRUE(attached);
+        ASSERT_TRUE(
+            tmux::new_session(restored_session, target.root(), true, target.config()).has_value());
+        ASSERT_TRUE(tmux::run_shell(plugin / "scripts/save.sh", target.config()).has_value());
+        const auto saved = snapshots::list_snapshots_in(snapshots_dir);
+        ASSERT_TRUE(saved.has_value());
+        ASSERT_FALSE(saved->empty());
+        ASSERT_TRUE(std::ranges::find(saved->front().session_names,
+                                      std::string{restored_session.as_str()}) !=
+                    saved->front().session_names.end());
+        ASSERT_TRUE(tmux::kill_session(restored_session, target.config()).has_value());
+    }
     configured = tmux::run_status(
         std::vector<std::string>{"set-option", "-g", "remain-on-exit", "on"}, host.config());
     ASSERT_TRUE(configured && *configured);
@@ -559,7 +622,7 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
                                            "XDG_CONFIG_HOME=" + (home / "config").string(),
                                            "XDG_STATE_HOME=" + (home / "state").string(),
                                            "TERM=xterm-256color",
-                                           LAZYTMUX_BINARY_PATH,
+                                           lazytmux_binary(),
                                            "-S",
                                            target.config().socket.value},
                   host.config());
@@ -614,7 +677,13 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
     auto marker = tmux::run(std::vector<std::string>{"show-option", "-gqv", "@beta-restore"},
                             target.config());
     ASSERT_TRUE(marker.has_value());
-    EXPECT_EQ(*marker, "complete\n");
+    if (real_plugin != nullptr && *real_plugin != '\0') {
+        auto exists = tmux::session_exists(restored_session, target.config());
+        ASSERT_TRUE(exists.has_value());
+        EXPECT_TRUE(*exists);
+    } else {
+        EXPECT_EQ(*marker, "complete\n");
+    }
     marker =
         tmux::run(std::vector<std::string>{"show-option", "-gqv", "@beta-restore"}, host.config());
     ASSERT_TRUE(marker.has_value());
