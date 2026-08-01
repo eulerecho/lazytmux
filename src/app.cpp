@@ -718,6 +718,16 @@ Result<void> App::start_snapshot_restore(const actions::RestoreSnapshot& action)
         return result;
     }
 
+    auto clients = tmux::list_clients(dependencies_.tmux_runner, dependencies_.run_config);
+    if (!clients || clients->empty()) {
+        auto failure = Result<void>{std::unexpected(
+            clients ? Error{ErrorKind::kInvalidInput,
+                            "Attach a client to the selected server before restoring a snapshot"}
+                    : std::move(clients).error())};
+        state_.finish_snapshot_restore(failure);
+        return failure;
+    }
+
     const std::vector<std::string> args{"display-message", "-p", "#{socket_path}"};
     auto socket = dependencies_.tmux_runner.run(args, dependencies_.run_config);
     if (!socket.has_value()) {

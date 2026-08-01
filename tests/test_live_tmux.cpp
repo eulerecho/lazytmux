@@ -546,8 +546,7 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
     ASSERT_TRUE(target.start().has_value());
     const auto home = target.root() / "home";
     const char* real_plugin = std::getenv("LAZYTMUX_TEST_RESURRECT_ROOT");
-    const auto snapshots_dir =
-        target.root() / (real_plugin != nullptr ? "snapshots" : "custom snapshots");
+    const auto snapshots_dir = target.root() / "snapshots";
     const auto plugin = home / ".tmux/plugins/tmux-resurrect";
     if (real_plugin != nullptr && *real_plugin != '\0') {
         ASSERT_TRUE(std::filesystem::is_regular_file(std::filesystem::path{real_plugin} /
@@ -566,7 +565,7 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
         target.config());
     ASSERT_TRUE(configured && *configured);
     const auto restored_session = target.session("restore_me");
-    if (real_plugin != nullptr && *real_plugin != '\0') {
+    {
         auto client = tmux::run_status(
             std::vector<std::string>{"new-window",
                                      "-d",
@@ -595,6 +594,8 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
             std::this_thread::sleep_for(kPollDelay);
         }
         ASSERT_TRUE(attached);
+    }
+    if (real_plugin != nullptr && *real_plugin != '\0') {
         ASSERT_TRUE(
             tmux::new_session(restored_session, target.root(), true, target.config()).has_value());
         ASSERT_TRUE(tmux::run_shell(plugin / "scripts/save.sh", target.config()).has_value());

@@ -726,6 +726,42 @@ TEST(AppAssemblyTest, FilteringConsumesActionAndQuitKeys) {
     EXPECT_TRUE(app.state().filter(PanelKind::kSessions).is_active());
 }
 
+TEST(AppAssemblyTest, LiteralPasteCannotTriggerGlobalOrConfirmationActions) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all());
+    (void)app.handle_key(ui::Key::literal("q"), 100);
+    EXPECT_FALSE(app.quit_requested());
+    EXPECT_TRUE(fake.status_calls.empty());
+    ASSERT_TRUE(app.handle_action(
+        actions::KillSession{.session = tmux::SessionName::from_validated("dev")}, 110));
+    (void)app.handle_key(ui::Key::literal("y\n"), 120);
+    EXPECT_TRUE(fake.status_calls.empty());
+    EXPECT_NE(render_to_string(app).find("Kill session"), std::string::npos);
+}
+
+TEST(AppAssemblyTest, RestoreRequiresClientOnSelectedServerBeforeWorkerStarts) {
+    std::vector<std::vector<std::string>> calls;
+    AppDependencies dependencies;
+    dependencies.run_config.socket = tmux::SocketSelection::named("selected");
+    dependencies.tmux_runner.run = [&](std::span<const std::string> args,
+                                       const tmux::RunConfig& config) -> Result<std::string> {
+        EXPECT_EQ(config.socket.value, "selected");
+        calls.emplace_back(args.begin(), args.end());
+        return "";
+    };
+    App app{std::move(dependencies)};
+    ASSERT_TRUE(app.handle_action(actions::RestoreSnapshot{.path = "/tmp/missing-snapshot"}, 100));
+    (void)app.handle_key(ui::Key::named(ui::KeyCode::kArrowRight), 110);
+    (void)app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 120);
+    ASSERT_EQ(calls.size(), 1U);
+    EXPECT_EQ(calls.front().front(), "list-clients");
+    EXPECT_EQ(app.state().snapshot_restore().status, SnapshotRestoreStatus::kFailed);
+    EXPECT_NE(app.state().snapshot_restore().message.find("Attach a client"), std::string::npos);
+    (void)app.handle_key(ui::Key::character('q'), 130);
+    EXPECT_TRUE(app.quit_requested());
+}
+
 TEST(AppAssemblyTest, StartupFrecencyControlsSessionOrderAndInitialSelection) {
     FakeRunner fake;
     fake.multi_session = true;

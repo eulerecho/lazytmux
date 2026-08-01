@@ -175,6 +175,39 @@ TEST(SnapshotRestoreTest, MissingScriptDoesNotReplaceLastSymlink) {
     EXPECT_EQ(std::filesystem::read_symlink(tmp.path() / "last"), previous);
 }
 
+TEST(SnapshotRestoreTest, UnsupportedPathsLeaveLastAndScriptUntouched) {
+    TempDir tmp;
+    for (const std::string name : {"has space", "has\ttab", "has*glob"}) {
+        const auto dir = tmp.path() / name;
+        std::filesystem::create_directory(dir);
+        const auto snapshot = dir / "tmux_resurrect_20260415T004643.txt";
+        const auto previous = dir / "previous.txt";
+        const auto marker = tmp.path() / "marker";
+        std::ofstream(snapshot) << "state\t2\n";
+        std::ofstream(previous) << "state\t1\n";
+        std::filesystem::create_symlink(previous, dir / "last");
+        RestoreConfig config;
+        config.script_candidates = {write_script(tmp.path(), "touch " + marker.string())};
+        const auto result = restore_snapshot(snapshot, config);
+        ASSERT_FALSE(result);
+        EXPECT_EQ(result.error().kind(), ErrorKind::kInvalidInput);
+        EXPECT_EQ(std::filesystem::read_symlink(dir / "last"), previous);
+        EXPECT_FALSE(std::filesystem::exists(marker));
+    }
+}
+
+TEST(SnapshotRestoreTest, FailedScriptWarnsAboutPartialTmuxChanges) {
+    TempDir tmp;
+    const auto snapshot = tmp.path() / "tmux_resurrect_20260415T004643.txt";
+    std::ofstream(snapshot) << "state\t2\n";
+    RestoreConfig config;
+    config.script_candidates = {write_script(tmp.path(), "exit 7")};
+    const auto result = restore_snapshot(snapshot, config);
+    ASSERT_FALSE(result);
+    EXPECT_NE(result.error().message().find("partial changes"), std::string_view::npos);
+    EXPECT_FALSE(std::filesystem::exists(tmp.path() / "last"));
+}
+
 TEST(SnapshotRestoreTest, AsyncWorkerDeliversResult) {
     TempDir tmp;
     const auto snapshot = tmp.path() / "tmux_resurrect_20260415T004643.txt";

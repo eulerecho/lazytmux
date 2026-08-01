@@ -6,6 +6,7 @@
 #include <expected>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <future>
 #include <optional>
 #include <string>
@@ -178,17 +179,31 @@ Result<void> restore_snapshot(const std::filesystem::path& snapshot_path,
         return std::unexpected(std::move(script).error());
     }
 
+    auto absolute_path = std::filesystem::canonical(snapshot_path, status_ec);
+    if (status_ec) {
+        return std::unexpected(
+            Error{ErrorKind::kIo, "failed to resolve snapshot path: " + status_ec.message()});
+    }
+    for (const auto& path : {snapshot_path, absolute_path, *script}) {
+        if (path.string().find_first_of(" \t\r\n*?[") != std::string::npos) {
+            return std::unexpected(Error{
+                ErrorKind::kInvalidInput,
+                "tmux-resurrect requires paths without whitespace or glob characters: " +
+                    path.string(),
+            });
+        }
+        if (!std::ifstream{path}.good()) {
+            return std::unexpected(
+                Error{ErrorKind::kPermissionDenied, "cannot read restore input: " + path.string()});
+        }
+    }
+
     const auto last = dir / "last";
     auto previous = read_last_target(last);
     if (!previous) {
         return std::unexpected(std::move(previous).error());
     }
 
-    auto absolute_path = std::filesystem::absolute(snapshot_path, status_ec);
-    if (status_ec) {
-        return std::unexpected(
-            Error{ErrorKind::kIo, "failed to resolve snapshot path: " + status_ec.message()});
-    }
     auto replaced = replace_last(last, absolute_path);
     if (!replaced) {
         return fail_with_rollback(std::move(replaced).error(), last, *previous);
@@ -202,13 +217,19 @@ Result<void> restore_snapshot(const std::filesystem::path& snapshot_path,
     argv.push_back(script->string());
     auto result = io::run_command(argv, config.command_options);
     if (!result) {
-        return fail_with_rollback(std::move(result).error(), last, *previous);
+        return fail_with_rollback(
+            Error{result.error().kind(),
+                  "Restore did not complete; tmux may contain partial changes. " +
+                      std::string{result.error().message()}},
+            last,
+            *previous);
     }
     if (result->exit_code != 0 || !result->stderr_text.empty()) {
         return fail_with_rollback(
             Error{
                 ErrorKind::kExternalCommandFailure,
-                std::format("restore script reported an error (exit {}): {}",
+                std::format("Restore did not complete; tmux may contain partial changes. "
+                            "Restore script reported an error (exit {}): {}",
                             result->exit_code,
                             result->stderr_text),
             },

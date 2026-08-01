@@ -44,6 +44,10 @@ struct RestoreConfig {
 /// @return @ref Error on missing parent directory, symlink
 ///         update failure, missing restore script, spawn failure,
 ///         non-zero restore script exit, or script stderr output.
+/// @pre A client is attached to the selected server. The TUI checks this before
+///      starting a worker; direct callers must arrange it themselves.
+/// @note Unreadable inputs and paths with whitespace or glob characters fail
+///       preflight before the last link is changed.
 /// @note Rollback restores only the `last` link. It cannot undo tmux changes
 ///       made by a script before it failed.
 [[nodiscard]] Result<void> restore_snapshot(const std::filesystem::path& snapshot_path,
