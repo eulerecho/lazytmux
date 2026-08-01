@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(lazytmux
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "Modern-C++ TUI for tmux"
     LANGUAGES CXX
 )

@@ -4,7 +4,7 @@ from conan.tools.cmake import CMakeDeps, CMakeToolchain, cmake_layout
 
 class LazytmuxRecipe(ConanFile):
     name = "lazytmux"
-    version = "0.2.0"
+    version = "0.3.0"
     description = "Modern-C++ TUI for tmux"
     license = "MIT"
 
