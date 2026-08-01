@@ -32,6 +32,7 @@ include(GNUInstallDirs)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(tomlplusplus CONFIG REQUIRED)
 find_package(ftxui CONFIG REQUIRED)
+find_package(utf8proc CONFIG REQUIRED)
 
 add_library(lazytmux_core STATIC)
 add_library(lazytmux::core ALIAS lazytmux_core)
@@ -70,6 +71,7 @@ target_sources(lazytmux_core
         src/snapshots/restore.cpp
         src/snapshots/timestamp.cpp
         src/templates.cpp
+        src/text.cpp
         src/tmux/commands.cpp
         src/tmux/discovery.cpp
         src/tmux/ids.cpp
@@ -103,6 +105,7 @@ target_link_libraries(lazytmux_core
     PUBLIC
         ftxui::component
     PRIVATE
+        utf8proc::utf8proc
         nlohmann_json::nlohmann_json
         tomlplusplus::tomlplusplus
 )

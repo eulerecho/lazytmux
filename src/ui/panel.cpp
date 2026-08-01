@@ -138,6 +138,9 @@ std::optional<KeyEvent> filter_key_event(const Key& key) {
 }
 
 bool apply_filter_key(FilterState& filter, const Key& key) {
+    if (key.code == KeyCode::kText) {
+        return filter.insert_text(key.text);
+    }
     const auto event = filter_key_event(key);
     if (!event.has_value()) {
         return false;

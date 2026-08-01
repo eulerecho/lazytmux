@@ -19,6 +19,7 @@
 #include <ftxui/component/loop.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/screen/terminal.hpp>
+#include <iostream>
 #include <optional>
 #include <span>
 #include <string>
@@ -28,6 +29,18 @@
 
 namespace lazytmux::tui {
 namespace {
+
+class BracketedPaste {
+public:
+    BracketedPaste() {
+        std::cout << "\x1b[?2004h" << std::flush;
+    }
+    ~BracketedPaste() {
+        std::cout << "\x1b[?2004l" << std::flush;
+    }
+    BracketedPaste(const BracketedPaste&) = delete;
+    BracketedPaste& operator=(const BracketedPaste&) = delete;
+};
 
 std::int64_t now_ms() {
     using Clock = std::chrono::steady_clock;
@@ -103,6 +116,7 @@ std::optional<tmux::PaneId> current_pane_from_environment(const tmux::SocketSele
 
 Result<void> run_interactive_loop(App& app) {
     auto screen = ftxui::ScreenInteractive::Fullscreen();
+    ui::InputDecoder input_decoder;
     auto component = ftxui::Renderer([&] {
         const auto size = ftxui::Terminal::Size();
         app.tick(now_ms());
@@ -112,7 +126,7 @@ Result<void> run_interactive_loop(App& app) {
         if (event == ftxui::Event::Custom) {
             return true;
         }
-        const auto key = ui::key_from_ftxui(event);
+        const auto key = input_decoder.decode(event);
         if (!key.has_value()) {
             return false;
         }
@@ -125,6 +139,7 @@ Result<void> run_interactive_loop(App& app) {
     });
 
     ftxui::Loop loop{&screen, component};
+    const BracketedPaste paste_mode;
     while (!loop.HasQuitted()) {
         screen.PostEvent(ftxui::Event::Custom);
         loop.RunOnce();

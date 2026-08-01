@@ -85,7 +85,7 @@ bool App::close_top_popup() {
 }
 
 bool App::handle_event(const ftxui::Event& event, std::int64_t now_ms) {
-    const auto key = key_from_ftxui(event);
+    const auto key = input_decoder_.decode(event);
     if (!key.has_value()) {
         return false;
     }

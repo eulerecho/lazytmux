@@ -38,10 +38,12 @@ public:
 
     [[nodiscard]] const std::string& id() const noexcept;
     [[nodiscard]] const std::string& value() const noexcept;
+    /// @brief Byte offset at a grapheme boundary in the UTF-8 value.
     [[nodiscard]] std::size_t cursor() const noexcept;
     [[nodiscard]] bool closed() const noexcept;
 
     [[nodiscard]] PopupResult handle_key(const Key& key);
+    /// @brief Insert literal text at the cursor, sanitized to one valid UTF-8 line.
     void insert_text(std::string_view text);
     [[nodiscard]] ftxui::Element render(bool focused) const;
 

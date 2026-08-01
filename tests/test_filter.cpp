@@ -36,6 +36,30 @@ TEST(FilterStateTest, TypingBuffersText) {
     EXPECT_EQ(f.buffer(), "ab");
 }
 
+TEST(FilterStateTest, UnicodePasteAndBackspacePreserveGraphemes) {
+    FilterState f;
+    EXPECT_FALSE(f.insert_text("ignored"));
+    f.enter();
+    EXPECT_TRUE(f.insert_text("界e\u0301👩🏽‍💻"));
+    f.handle_key(special(KeyEvent::Code::Backspace));
+    EXPECT_EQ(f.buffer(), "界e\u0301");
+    f.handle_key(special(KeyEvent::Code::Backspace));
+    EXPECT_EQ(f.buffer(), "界");
+    EXPECT_TRUE(f.score("世界").has_value());
+    EXPECT_FALSE(f.score("别的").has_value());
+    f.insert_text("\nq\x1b");
+    EXPECT_EQ(f.buffer(), "界 q");
+    EXPECT_TRUE(f.is_active());
+}
+
+TEST(FilterScoreTest, DoesNotMatchBytesAcrossDifferentUnicodeCharacters) {
+    FilterState f;
+    f.enter();
+    f.insert_text("é");
+    EXPECT_FALSE(f.score("ã©").has_value());
+    EXPECT_TRUE(f.score("café").has_value());
+}
+
 TEST(FilterStateTest, EscClearsAndExits) {
     FilterState f;
     f.enter();

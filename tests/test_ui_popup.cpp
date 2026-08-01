@@ -108,5 +108,19 @@ TEST(PopupStateTest, RenderSmokeHandlesLongTextAtMinimumSize) {
     EXPECT_NE(rendered.find("Body"), std::string::npos);
 }
 
+TEST(PopupStateTest, OverlayClearsTextBeneathWhitespace) {
+    PopupState popup{config()};
+    ftxui::Elements background;
+    for (int row = 0; row < 30; ++row) {
+        background.push_back(ftxui::text(std::string(100, 'x')));
+    }
+    const auto rendered = render_to_string(ftxui::dbox({
+        ftxui::vbox(std::move(background)),
+        popup.render_frame(ftxui::paragraph("Session name"), true) | ftxui::center,
+    }));
+    EXPECT_NE(rendered.find("Session name"), std::string::npos);
+    EXPECT_EQ(rendered.find("Sessionxname"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace lazytmux::ui

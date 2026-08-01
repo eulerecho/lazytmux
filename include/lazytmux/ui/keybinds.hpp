@@ -18,6 +18,8 @@ namespace lazytmux::ui {
 
 enum class KeyCode {
     kChar,
+    /// @brief Literal Unicode or pasted text, never a shortcut chord.
+    kText,
     kTab,
     kEnter,
     kEscape,
@@ -39,9 +41,13 @@ struct Key {
     bool ctrl{};
     bool alt{};
     bool shift{};
+    /// @brief Literal payload when code is kText.
+    std::string text{};
 
     [[nodiscard]] static Key character(char value, bool ctrl = false, bool alt = false);
     [[nodiscard]] static Key named(KeyCode code, bool shift = false);
+    /// @brief Construct literal text input, including single-character pastes.
+    [[nodiscard]] static Key literal(std::string value);
 
     auto operator<=>(const Key&) const = default;
     bool operator==(const Key&) const = default;

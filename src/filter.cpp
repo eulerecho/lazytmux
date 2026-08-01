@@ -1,4 +1,5 @@
 #include <lazytmux/filter.hpp>
+#include <lazytmux/text.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -14,8 +15,7 @@ namespace lazytmux {
 namespace {
 
 bool needs_case_sensitive(std::string_view buf) {
-    return std::ranges::any_of(
-        buf, [](char c) { return std::isupper(static_cast<unsigned char>(c)) != 0; });
+    return std::ranges::any_of(buf, [](char c) { return c >= 'A' && c <= 'Z'; });
 }
 
 }  // namespace
@@ -35,10 +35,10 @@ void FilterState::enter() {
 const FilterState::Cache& FilterState::ensure_cache() const {
     if (!cache_ || cache_->buffer != buffer_) {
         const bool cs = needs_case_sensitive(buffer_);
-        std::string folded = buffer_;
+        auto folded = text::codepoints(buffer_);
         if (!cs) {
-            std::ranges::transform(folded, folded.begin(), [](char c) {
-                return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            std::ranges::transform(folded, folded.begin(), [](char32_t c) {
+                return c >= U'A' && c <= U'Z' ? c + (U'a' - U'A') : c;
             });
         }
         cache_ = Cache{.buffer = buffer_, .folded = std::move(folded), .case_sensitive = cs};
@@ -61,7 +61,7 @@ bool FilterState::handle_key(const KeyEvent& k) {
             return true;
         case C::Backspace:
             if (!buffer_.empty()) {
-                buffer_.pop_back();
+                buffer_.erase(text::previous(buffer_, buffer_.size()));
             }
             return true;
         case C::Char:
@@ -82,10 +82,17 @@ bool FilterState::handle_key(const KeyEvent& k) {
         return true;
     }
     if (!k.ctrl) {
-        buffer_.push_back(k.ch);
-        return true;
+        return insert_text(std::string_view{&k.ch, 1});
     }
     return false;
+}
+
+bool FilterState::insert_text(std::string_view value) {
+    if (!active_) {
+        return false;
+    }
+    buffer_ += text::single_line(value);
+    return true;
 }
 
 std::optional<std::uint32_t> FilterState::score(std::string_view hay) const {
@@ -103,13 +110,13 @@ std::optional<std::uint32_t> FilterState::score(std::string_view hay) const {
     std::size_t pi = 0;
     std::uint32_t score = 0;
     bool prev_matched = false;
-    char prev_hay = ' ';
+    char32_t prev_hay = U' ';
+    const auto haystack = text::codepoints(hay);
 
-    for (std::size_t hi = 0; hi < hay.size() && pi < pat.size(); ++hi) {
-        const char hc_raw = hay[hi];
-        const char hc = c.case_sensitive
-                            ? hc_raw
-                            : static_cast<char>(std::tolower(static_cast<unsigned char>(hc_raw)));
+    for (std::size_t hi = 0; hi < haystack.size() && pi < pat.size(); ++hi) {
+        const auto hc_raw = haystack[hi];
+        const auto hc =
+            !c.case_sensitive && hc_raw >= U'A' && hc_raw <= U'Z' ? hc_raw + (U'a' - U'A') : hc_raw;
         if (hc == pat[pi]) {
             std::uint32_t add = kBaseBonus;
             if (prev_matched) {

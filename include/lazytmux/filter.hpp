@@ -57,6 +57,10 @@ public:
     ///         was a no-op (e.g. an unrecognized control combo).
     bool handle_key(const KeyEvent& key);
 
+    /// @brief Append literal UTF-8 text, sanitized to one line, only while active.
+    /// @return Whether the active filter consumed the input.
+    bool insert_text(std::string_view text);
+
     /// @brief Score @p haystack against the current buffer.
     ///
     /// @param haystack The string to score.
@@ -73,7 +77,7 @@ public:
 private:
     struct Cache {
         std::string buffer;
-        std::string folded;
+        std::u32string folded;
         bool case_sensitive;
     };
 

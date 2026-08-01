@@ -10,6 +10,33 @@
 namespace lazytmux::ui {
 namespace {
 
+TEST(InputDecoderTest, UnicodeAndMultiCharacterEventsAreLiteral) {
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::Character("界")), Key::literal("界"));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::Character("quit")), Key::literal("quit"));
+}
+
+TEST(InputDecoderTest, BracketedPasteIsAtomicAndNeverAShortcut) {
+    InputDecoder decoder;
+    EXPECT_FALSE(decoder.decode(ftxui::Event::Special("\x1b[200~")));
+    EXPECT_FALSE(decoder.decode(ftxui::Event::Character("q")));
+    EXPECT_FALSE(decoder.decode(ftxui::Event::Return));
+    EXPECT_FALSE(decoder.decode(ftxui::Event::CtrlC));
+    EXPECT_FALSE(decoder.decode(ftxui::Event::Custom));
+    const auto paste = decoder.decode(ftxui::Event::Special("\x1b[201~"));
+    ASSERT_TRUE(paste);
+    EXPECT_EQ(paste->code, KeyCode::kText);
+    EXPECT_EQ(paste->text, "q\n\x03");
+    EXPECT_EQ(decoder.decode(ftxui::Event::Character("q")), Key::character('q'));
+}
+
+TEST(InputDecoderTest, OversizedPasteIsDiscardedUntilEndMarker) {
+    InputDecoder decoder;
+    (void)decoder.decode(ftxui::Event::Special("\x1b[200~"));
+    (void)decoder.decode(ftxui::Event::Character(std::string(65537, 'x')));
+    (void)decoder.decode(ftxui::Event::Character("q"));
+    EXPECT_EQ(decoder.decode(ftxui::Event::Special("\x1b[201~")), Key::literal(""));
+}
+
 KeyScope scope(std::string name) {
     return KeyScope{std::move(name)};
 }

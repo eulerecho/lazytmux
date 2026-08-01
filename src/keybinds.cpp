@@ -64,6 +64,7 @@ KeyChord single(Key key) {
 std::string named_key_label(KeyCode code) {
     switch (code) {
         case KeyCode::kChar:
+        case KeyCode::kText:
             return "";
         case KeyCode::kTab:
             return "Tab";
@@ -125,6 +126,10 @@ bool KeyMap::bind(BindingSpec spec) {
 std::optional<actions::Action> KeyMap::handle_key(const ui::KeyScope& scope,
                                                   const ui::Key& key,
                                                   std::int64_t now_ms) {
+    if (key.code == KeyCode::kText) {
+        reset_pending();
+        return std::nullopt;
+    }
     if (pending_timed_out(now_ms)) {
         reset_pending();
     }

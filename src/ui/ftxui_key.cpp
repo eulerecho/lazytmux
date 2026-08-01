@@ -1,5 +1,7 @@
 #include <lazytmux/ui/ftxui_key.hpp>
 
+#include <utility>
+
 namespace lazytmux::ui {
 
 std::optional<Key> key_from_ftxui(const ftxui::Event& event) {
@@ -14,6 +16,9 @@ std::optional<Key> key_from_ftxui(const ftxui::Event& event) {
     }
     if (event.is_character() && event.character().size() == 1) {
         return Key::character(event.character().front());
+    }
+    if (event.is_character()) {
+        return Key::literal(event.character());
     }
     if (event == ftxui::Event::Tab) {
         return Key::named(KeyCode::kTab);
@@ -58,6 +63,38 @@ std::optional<Key> key_from_ftxui(const ftxui::Event& event) {
         return Key::named(KeyCode::kArrowRight);
     }
     return std::nullopt;
+}
+
+std::optional<Key> InputDecoder::decode(const ftxui::Event& event) {
+    if (event == ftxui::Event::Custom || event.is_mouse() || event.is_cursor_position() ||
+        event.is_cursor_shape()) {
+        return std::nullopt;
+    }
+    if (!pasting_ && event.input() == "\x1b[200~") {
+        pasting_ = true;
+        overflow_ = false;
+        paste_.clear();
+        return std::nullopt;
+    }
+    if (event.input() == "\x1b[201~") {
+        if (!pasting_) {
+            return std::nullopt;
+        }
+        pasting_ = false;
+        return Key::literal(std::exchange(paste_, {}));
+    }
+    if (pasting_) {
+        constexpr std::size_t kMaxPasteBytes = 64 * 1024;
+        if (event.input().size() > kMaxPasteBytes - paste_.size()) {
+            overflow_ = true;
+            paste_.clear();
+        }
+        if (!overflow_) {
+            paste_ += event.input();
+        }
+        return std::nullopt;
+    }
+    return key_from_ftxui(event);
 }
 
 }  // namespace lazytmux::ui

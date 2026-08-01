@@ -77,6 +77,18 @@ TEST(ListPickerPopupTest, FilteringPreservesStableOrder) {
     EXPECT_EQ(list.visible_labels(), (std::vector<std::string>{"ops", "notes"}));
 }
 
+TEST(ListPickerPopupTest, UnicodePasteAndDeletionDoNotSubmit) {
+    auto list =
+        picker({Choice<int>{.id = "one", .value = 1, .label = "界e\u0301", .description = ""}});
+    const auto pasted = list.handle_key(Key::literal("界e\u0301"));
+    EXPECT_TRUE(pasted.handled);
+    EXPECT_FALSE(pasted.should_close);
+    EXPECT_FALSE(pasted.action);
+    ASSERT_EQ(list.visible_labels().size(), 1U);
+    (void)list.handle_key(Key::named(KeyCode::kBackspace));
+    EXPECT_EQ(list.filter(), "界");
+}
+
 TEST(ListPickerPopupTest, NoMatchStateIsSafe) {
     auto list = picker(choices());
     (void)list.handle_key(Key::character('z'));

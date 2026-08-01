@@ -92,6 +92,7 @@ private:
     std::vector<std::string> popup_stack_;
     FocusOrder focus_;
     KeyMap keymap_;
+    InputDecoder input_decoder_;
     Dispatcher dispatcher_;
     NotificationStore notifications_;
     config::Theme theme_{};

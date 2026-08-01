@@ -13,6 +13,10 @@ Key Key::named(KeyCode code, bool shift) {
     return Key{.code = code, .shift = shift};
 }
 
+Key Key::literal(std::string value) {
+    return Key{.code = KeyCode::kText, .text = std::move(value)};
+}
+
 KeyChord::KeyChord(std::vector<Key> keys) : keys_(std::move(keys)) {}
 
 KeyChord KeyChord::single(Key key) {
@@ -59,6 +63,10 @@ bool KeyMap::bind(KeyScope scope, KeyChord chord, Action action) {
 std::optional<Action> KeyMap::handle_key(const KeyScope& scope,
                                          const Key& key,
                                          std::int64_t now_ms) {
+    if (key.code == KeyCode::kText) {
+        reset_pending();
+        return std::nullopt;
+    }
     if (pending_timed_out(now_ms)) {
         reset_pending();
     }

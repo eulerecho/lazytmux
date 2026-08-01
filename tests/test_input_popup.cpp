@@ -54,6 +54,78 @@ TEST(InputPopupTest, TypingUpdatesValue) {
     EXPECT_EQ(input.cursor(), 2U);
 }
 
+TEST(InputPopupTest, EditingKeepsUnicodeGraphemesWhole) {
+    for (const std::string glyph : {"é", "界", "e\u0301", "👩🏽‍💻", "🇺🇸"}) {
+        SCOPED_TRACE(glyph);
+        auto input = popup();
+        (void)input.handle_key(Key::literal("a" + glyph + "b"));
+        (void)input.handle_key(Key::named(KeyCode::kArrowLeft));
+        EXPECT_EQ(input.cursor(), 1U + glyph.size());
+        (void)input.handle_key(Key::named(KeyCode::kBackspace));
+        EXPECT_EQ(input.value(), "ab");
+        EXPECT_EQ(input.cursor(), 1U);
+
+        input.insert_text(glyph);
+        (void)input.handle_key(Key::named(KeyCode::kArrowLeft));
+        EXPECT_EQ(input.cursor(), 1U);
+        (void)input.handle_key(Key::named(KeyCode::kDelete));
+        EXPECT_EQ(input.value(), "ab");
+    }
+}
+
+TEST(InputPopupTest, LiteralControlsCannotSubmitOrCancel) {
+    auto input = popup();
+    const auto result = input.handle_key(Key::literal("q\r\ny\t\x03\x1b"));
+    EXPECT_TRUE(result.handled);
+    EXPECT_FALSE(result.should_close);
+    EXPECT_FALSE(result.action.has_value());
+    EXPECT_EQ(input.value(), "q y ");
+    EXPECT_FALSE(input.closed());
+}
+
+TEST(InputPopupTest, ReplacesInvalidUtf8AndEditsAtHomeAndEnd) {
+    auto input = popup();
+    input.insert_text("a\xff");
+    EXPECT_EQ(input.value(), "a�");
+    (void)input.handle_key(Key::named(KeyCode::kHome));
+    EXPECT_EQ(input.cursor(), 0U);
+    (void)input.handle_key(Key::literal("界"));
+    (void)input.handle_key(Key::named(KeyCode::kEnd));
+    EXPECT_EQ(input.cursor(), input.value().size());
+    (void)input.handle_key(Key::named(KeyCode::kBackspace));
+    EXPECT_EQ(input.value(), "界a");
+}
+
+TEST(InputPopupTest, CombiningInsertionAndDeletionKeepCursorOnBoundary) {
+    auto input = popup();
+    input.insert_text("e");
+    input.insert_text("\u0301");
+    (void)input.handle_key(Key::named(KeyCode::kArrowLeft));
+    EXPECT_EQ(input.cursor(), 0U);
+    (void)input.handle_key(Key::named(KeyCode::kDelete));
+    EXPECT_TRUE(input.value().empty());
+}
+
+TEST(InputPopupTest, DeletionResegmentsNewlyAdjacentRegionalIndicators) {
+    auto input = popup();
+    input.insert_text("🇺x🇸");
+    (void)input.handle_key(Key::named(KeyCode::kArrowLeft));
+    (void)input.handle_key(Key::named(KeyCode::kBackspace));
+    EXPECT_EQ(input.value(), "🇺🇸");
+    EXPECT_EQ(input.cursor(), input.value().size());
+    (void)input.handle_key(Key::named(KeyCode::kBackspace));
+    EXPECT_TRUE(input.value().empty());
+}
+
+TEST(InputPopupTest, LongInputScrollsToVisibleCursor) {
+    auto input = popup();
+    input.insert_text(std::string(200, 'x') + "tail");
+    EXPECT_NE(render_to_string(input.render(true)).find("tail"), std::string::npos);
+    (void)input.handle_key(Key::named(KeyCode::kHome));
+    input.insert_text("head");
+    EXPECT_NE(render_to_string(input.render(true)).find("head"), std::string::npos);
+}
+
 TEST(InputPopupTest, CursorMovementInsertsAtCursor) {
     auto input = popup();
     input.insert_text("ab");
@@ -87,6 +159,16 @@ TEST(InputPopupTest, CtrlUAndCtrlWMatchTextFilterBehavior) {
     (void)input.handle_key(Key::character('u', true));
     EXPECT_EQ(input.value(), "");
     EXPECT_EQ(input.cursor(), 0U);
+}
+
+TEST(InputPopupTest, WordDeleteHandlesLongPasteAndCombiningWhitespace) {
+    auto input = popup();
+    input.insert_text("keep " + std::string(65536, 'x'));
+    (void)input.handle_key(Key::character('w', true));
+    EXPECT_EQ(input.value(), "keep ");
+    input.insert_text("\u0301界");
+    (void)input.handle_key(Key::character('w', true));
+    EXPECT_EQ(input.value(), "keep \u0301");
 }
 
 TEST(InputPopupTest, EmptySubmitPolicyRejectsOrAllowsExplicitly) {

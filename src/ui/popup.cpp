@@ -96,7 +96,8 @@ ftxui::Element PopupState::render_frame(ftxui::Element body, bool focused) const
                std::move(sized),
                theme_color(focused ? palette.focus_border : palette.border_accent),
                palette.border_style) |
-           ftxui::color(theme_color(palette.body_text)) | ftxui::bgcolor(ftxui::Color::Default);
+           ftxui::color(theme_color(palette.body_text)) | ftxui::bgcolor(ftxui::Color::Default) |
+           ftxui::clear_under;
 }
 
 }  // namespace lazytmux::ui

@@ -32,6 +32,7 @@ class LazytmuxRecipe(ConanFile):
         self.requires("ftxui/6.1.9")
         self.requires("nlohmann_json/3.11.3")
         self.requires("tomlplusplus/3.4.0")
+        self.requires("utf8proc/2.9.0")
 
     def build_requirements(self):
         if self.options.build_tests:

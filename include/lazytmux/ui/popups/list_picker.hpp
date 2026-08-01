@@ -1,5 +1,6 @@
 #pragma once
 
+#include <lazytmux/text.hpp>
 #include <lazytmux/ui/action.hpp>
 #include <lazytmux/ui/popup.hpp>
 
@@ -119,14 +120,19 @@ public:
         }
         if (filter_mode_ == FilterMode::kEnabled && key == Key::named(KeyCode::kBackspace)) {
             if (!filter_.empty()) {
-                filter_.pop_back();
+                filter_.erase(text::previous(filter_, filter_.size()));
                 rebuild_visible();
             }
             return PopupResult::handled_only();
         }
+        if (filter_mode_ == FilterMode::kEnabled && key.code == KeyCode::kText) {
+            filter_ += text::single_line(key.text);
+            rebuild_visible();
+            return PopupResult::handled_only();
+        }
         if (filter_mode_ == FilterMode::kEnabled && key.code == KeyCode::kChar && !key.ctrl &&
-            key.ch != '\0') {
-            filter_.push_back(key.ch);
+            !key.alt && key.ch != '\0') {
+            filter_ += text::single_line(std::string_view{&key.ch, 1});
             rebuild_visible();
             return PopupResult::handled_only();
         }

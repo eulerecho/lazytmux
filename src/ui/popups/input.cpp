@@ -1,3 +1,4 @@
+#include <lazytmux/text.hpp>
 #include <lazytmux/ui/popups/input.hpp>
 
 #include <algorithm>
@@ -17,7 +18,7 @@ bool is_space(char ch) {
 InputPopup::InputPopup(InputPopupConfig config)
     : state_(std::move(config.popup)),
       prompt_(std::move(config.prompt)),
-      value_(std::move(config.initial_value)),
+      value_(text::single_line(config.initial_value)),
       cursor_(value_.size()),
       empty_submit_policy_(config.empty_submit_policy),
       submit_(std::move(config.submit)),
@@ -47,7 +48,11 @@ PopupResult InputPopup::handle_key(const Key& key) {
         return common;
     }
 
-    if (key.code == KeyCode::kChar && !key.ctrl && key.ch != '\0') {
+    if (key.code == KeyCode::kText) {
+        insert_text(key.text);
+        return PopupResult::handled_only();
+    }
+    if (key.code == KeyCode::kChar && !key.ctrl && !key.alt && key.ch != '\0') {
         insert_text(std::string_view{&key.ch, 1});
         return PopupResult::handled_only();
     }
@@ -57,6 +62,14 @@ PopupResult InputPopup::handle_key(const Key& key) {
     }
     if (key == Key::named(KeyCode::kArrowRight)) {
         move_cursor_right();
+        return PopupResult::handled_only();
+    }
+    if (key == Key::named(KeyCode::kHome)) {
+        cursor_ = 0;
+        return PopupResult::handled_only();
+    }
+    if (key == Key::named(KeyCode::kEnd)) {
+        cursor_ = value_.size();
         return PopupResult::handled_only();
     }
     if (key == Key::named(KeyCode::kBackspace)) {
@@ -77,7 +90,7 @@ PopupResult InputPopup::handle_key(const Key& key) {
     }
     if (key == Key::named(KeyCode::kTab) && completer_) {
         if (auto replacement = completer_(value_); replacement.has_value()) {
-            value_ = std::move(*replacement);
+            value_ = text::single_line(*replacement);
             cursor_ = value_.size();
         }
         return PopupResult::handled_only();
@@ -91,44 +104,62 @@ PopupResult InputPopup::handle_key(const Key& key) {
     return PopupResult::unhandled();
 }
 
-void InputPopup::insert_text(std::string_view text) {
-    value_.insert(cursor_, text);
-    cursor_ += text.size();
+void InputPopup::insert_text(std::string_view value) {
+    if (closed()) {
+        return;
+    }
+    const auto sanitized = text::single_line(value);
+    value_.insert(cursor_, sanitized);
+    cursor_ += sanitized.size();
+    const auto positions = text::boundaries(value_);
+    cursor_ = *std::ranges::lower_bound(positions, cursor_);
 }
 
 ftxui::Element InputPopup::render(bool focused) const {
-    return state_.render_frame(
-        ftxui::vbox({
-            ftxui::paragraph(prompt_),
-            ftxui::separator(),
-            ftxui::text("> " + value_) | ftxui::color(theme_color(state_.theme().prompt_accent)),
-        }),
-        focused);
+    const auto end = text::next(value_, cursor_);
+    auto cursor =
+        ftxui::text(cursor_ == value_.size() ? " " : value_.substr(cursor_, end - cursor_));
+    if (focused) {
+        cursor = cursor | ftxui::inverted | ftxui::focus;
+    }
+    auto editor = ftxui::hbox({ftxui::text(value_.substr(0, cursor_)),
+                               std::move(cursor),
+                               ftxui::text(value_.substr(end))}) |
+                  ftxui::xframe | ftxui::flex;
+    return state_.render_frame(ftxui::vbox({
+                                   ftxui::paragraph(prompt_),
+                                   ftxui::separator(),
+                                   ftxui::hbox({ftxui::text("> "), std::move(editor)}) |
+                                       ftxui::color(theme_color(state_.theme().prompt_accent)),
+                               }) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, state_.sizing().width),
+                               focused);
 }
 
 void InputPopup::move_cursor_left() {
-    if (cursor_ > 0) {
-        --cursor_;
-    }
+    cursor_ = text::previous(value_, cursor_);
 }
 
 void InputPopup::move_cursor_right() {
-    cursor_ = std::min(cursor_ + 1, value_.size());
+    cursor_ = text::next(value_, cursor_);
 }
 
 void InputPopup::backspace() {
     if (cursor_ == 0) {
         return;
     }
-    value_.erase(cursor_ - 1, 1);
-    --cursor_;
+    const auto start = text::previous(value_, cursor_);
+    value_.erase(start, cursor_ - start);
+    const auto positions = text::boundaries(value_);
+    cursor_ = *std::ranges::lower_bound(positions, start);
 }
 
 void InputPopup::delete_at_cursor() {
     if (cursor_ >= value_.size()) {
         return;
     }
-    value_.erase(cursor_, 1);
+    value_.erase(cursor_, text::next(value_, cursor_) - cursor_);
+    const auto positions = text::boundaries(value_);
+    cursor_ = *std::ranges::lower_bound(positions, cursor_);
 }
 
 void InputPopup::clear() {
@@ -137,14 +168,18 @@ void InputPopup::clear() {
 }
 
 void InputPopup::delete_previous_word() {
-    while (cursor_ > 0 && is_space(value_[cursor_ - 1])) {
-        value_.erase(cursor_ - 1, 1);
-        --cursor_;
+    const auto positions = text::boundaries(value_);
+    auto it = std::ranges::lower_bound(positions, cursor_);
+    while (it != positions.begin() && is_space(value_[*std::prev(it)])) {
+        --it;
     }
-    while (cursor_ > 0 && !is_space(value_[cursor_ - 1])) {
-        value_.erase(cursor_ - 1, 1);
-        --cursor_;
+    while (it != positions.begin() && !is_space(value_[*std::prev(it)])) {
+        --it;
     }
+    const auto start = *it;
+    value_.erase(start, cursor_ - start);
+    const auto remaining = text::boundaries(value_);
+    cursor_ = *std::ranges::lower_bound(remaining, start);
 }
 
 }  // namespace lazytmux::ui::popups
