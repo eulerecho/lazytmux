@@ -120,6 +120,7 @@ lazytmux_apply_sanitizers(lazytmux_core)
 lazytmux_apply_coverage(lazytmux_core)
 
 add_executable(lazytmux src/main.cpp)
+set_target_properties(lazytmux PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 target_link_libraries(lazytmux PRIVATE lazytmux::core)
 target_compile_features(lazytmux PRIVATE cxx_std_23)
 lazytmux_apply_warnings(lazytmux)
@@ -129,6 +130,17 @@ lazytmux_apply_coverage(lazytmux)
 install(TARGETS lazytmux
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
+install(FILES LICENSE README.md DESTINATION "${CMAKE_INSTALL_DOCDIR}")
+install(DIRECTORY docs/ DESTINATION "${CMAKE_INSTALL_DOCDIR}/docs")
+string(TOUPPER "${CMAKE_BUILD_TYPE}" lazytmux_dependency_config)
+foreach(dependency IN ITEMS ftxui nlohmann_json tomlplusplus utf8proc)
+    set(license_dir "${${dependency}_PACKAGE_FOLDER_${lazytmux_dependency_config}}/licenses")
+    if(NOT IS_DIRECTORY "${license_dir}")
+        message(FATAL_ERROR "Missing Conan license directory for ${dependency}: ${license_dir}")
+    endif()
+    install(DIRECTORY "${license_dir}/"
+        DESTINATION "${CMAKE_INSTALL_DOCDIR}/licenses/${dependency}")
+endforeach()
 
 if(LAZYTMUX_BUILD_TESTS)
     find_package(GTest CONFIG REQUIRED)

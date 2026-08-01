@@ -43,6 +43,9 @@ jobs:
 
   release-install:
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        tmux: [system, '3.2']
     env:
       CC: clang-19
       CXX: clang++-19
@@ -52,7 +55,12 @@ jobs:
       - name: Install toolchain and tmux
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-19 llvm-19 g++ tmux
+          sudo apt-get install -y clang-19 llvm-19 g++ tmux bison libevent-dev libncurses-dev
+      - name: Build minimum supported tmux
+        if: matrix.tmux == '3.2'
+        run: |
+          ./scripts/install-tmux-minimum.sh "${RUNNER_TEMP}/tmux-minimum"
+          echo "${RUNNER_TEMP}/tmux-minimum/bin" >> "$GITHUB_PATH"
       - name: Configure Release
         run: |
           uv sync --group dev
@@ -67,6 +75,30 @@ jobs:
           "$prefix/bin/lazytmux" --help
           "$prefix/bin/lazytmux" --version
           LAZYTMUX_TEST_BINARY="$prefix/bin/lazytmux" ./scripts/test.sh Release -L live
+      - name: Build and test Linux archive
+        if: matrix.tmux == 'system'
+        run: |
+          ./scripts/package.sh
+          ./scripts/test-package.sh build/packages/*.tar.gz
+      - name: Upload Linux archive and checksum
+        if: matrix.tmux == 'system'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: build/packages/*
+
+  package-smoke:
+    needs: release-install
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x86_64
+          path: artifacts
+      - name: Test archive without a compiler or build dependencies
+        run: ./scripts/test-package.sh artifacts/*.tar.gz
 
   coverage:
     runs-on: ubuntu-24.04
