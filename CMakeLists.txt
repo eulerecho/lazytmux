@@ -77,6 +77,7 @@ target_sources(lazytmux_core
         src/tmux/discovery.cpp
         src/tmux/ids.cpp
         src/tmux/parse.cpp
+        src/tmux/query_cache.cpp
         src/tmux/run.cpp
         src/tmux/socket.cpp
         src/tui.cpp
@@ -164,6 +165,7 @@ if(LAZYTMUX_BUILD_TESTS)
         tests/test_panel_composition.cpp
         tests/test_proc.cpp
         tests/test_process.cpp
+        tests/test_query_cache.cpp
         tests/test_snapshot_list.cpp
         tests/test_snapshot_ops.cpp
         tests/test_snapshot_restore.cpp

@@ -208,6 +208,27 @@ TEST(TmuxCommandTest, ServerInfoMalformedOutputReturnsError) {
     EXPECT_NE(info.error().message().find("server_info.sessions"), std::string_view::npos);
 }
 
+TEST(TmuxCommandTest, ServerInfoCountsSessionsWhenMinimumTmuxOmitsFormatField) {
+    CommandRunner runner{
+        .run = [](std::span<const std::string> args,
+                  const RunConfig& config) -> Result<std::string> {
+            EXPECT_EQ(config.socket.value, "chosen");
+            if (args.front() == "display-message") {
+                return "123||||||1776464199\n";
+            }
+            EXPECT_EQ(args.front(), "list-sessions");
+            return "$0|||dev|||1|||0|||100\n$1|||ops|||1|||0|||200\n";
+        },
+        .run_status = {},
+    };
+    RunConfig config;
+    config.socket = SocketSelection::named("chosen");
+    auto info = server_info(runner, config);
+    ASSERT_TRUE(info) << info.error().display();
+    EXPECT_EQ(info->server_pid, 123U);
+    EXPECT_EQ(info->session_count, 2U);
+}
+
 TEST(TmuxCommandTest, CapturePaneBuildsArgvAndReturnsOutput) {
     FakeRunner fake;
     fake.next_output = "pane contents\n";

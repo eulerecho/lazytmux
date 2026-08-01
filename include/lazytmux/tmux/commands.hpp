@@ -296,6 +296,13 @@ enum class Layout {
     kTiled,
 };
 
+/// @brief Swap two panes without changing which pane is active.
+/// @return Success after tmux accepts the swap, or a command error.
+[[nodiscard]] Result<void> swap_panes(const PaneId& lhs,
+                                      const PaneId& rhs,
+                                      const CommandRunner& runner,
+                                      const RunConfig& config = {});
+
 /// @brief Whether `send_keys` appends an Enter key after literal text.
 enum class SendEnter {
     kNo,

@@ -300,6 +300,17 @@ Result<ServerInfo> server_info(const CommandRunner& runner, const RunConfig& con
     if (!out) {
         return std::unexpected(std::move(out).error());
     }
+    const auto fields = split_on_delim(trim_ascii_whitespace(*out), kFieldDelim);
+    if (fields.size() == 3 && fields[1].empty()) {
+        // tmux 3.2 does not expand server_sessions.
+        auto sessions = list_sessions(runner, config);
+        if (!sessions) {
+            return std::unexpected(std::move(sessions).error());
+        }
+        return add_parse_context(
+            parse_server_info(std::format("{}|||{}|||{}", fields[0], sessions->size(), fields[2])),
+            "parse server-info output");
+    }
     return add_parse_context(parse_server_info(*out), "parse server-info output");
 }
 
@@ -634,6 +645,15 @@ Result<void> rotate_panes(const WindowId& window,
                           RotateDirection direction,
                           const RunConfig& config) {
     return rotate_panes(window, direction, default_command_runner(), config);
+}
+
+Result<void> swap_panes(const PaneId& lhs,
+                        const PaneId& rhs,
+                        const CommandRunner& runner,
+                        const RunConfig& config) {
+    const std::vector<std::string> args{
+        "swap-pane", "-d", "-s", to_string(lhs.as_str()), "-t", to_string(rhs.as_str())};
+    return call_mutation(runner, args, config, "tmux swap-pane");
 }
 
 Result<void> rotate_panes(const WindowId& window,
