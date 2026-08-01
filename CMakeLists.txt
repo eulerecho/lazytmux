@@ -69,6 +69,7 @@ target_sources(lazytmux_core
         src/snapshots/list.cpp
         src/snapshots/ops.cpp
         src/snapshots/restore.cpp
+        src/snapshots/save.cpp
         src/snapshots/timestamp.cpp
         src/templates.cpp
         src/text.cpp

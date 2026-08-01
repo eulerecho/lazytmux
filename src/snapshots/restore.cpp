@@ -138,6 +138,9 @@ Result<std::filesystem::path> locate_restore_script(const RestoreConfig& config)
 
 Result<void> restore_snapshot(const std::filesystem::path& snapshot_path,
                               const RestoreConfig& config) {
+    if (config.command_options.stop_token.stop_requested()) {
+        return std::unexpected(Error{ErrorKind::kCancelled, "restore cancelled before start"});
+    }
     const auto dir = snapshot_path.parent_path();
     if (dir.empty()) {
         return std::unexpected(
@@ -246,9 +249,11 @@ RestoreWorker::RestoreWorker(std::filesystem::path snapshot_path, RestoreConfig 
                             config = std::move(config),
                             promise = std::move(promise)](std::stop_token stop) mutable {
         if (stop.stop_requested()) {
-            promise.set_value(std::unexpected(Error("restore worker stopped before start")));
+            promise.set_value(
+                std::unexpected(Error{ErrorKind::kCancelled, "restore cancelled before start"}));
             return;
         }
+        config.command_options.stop_token = stop;
         promise.set_value(restore_snapshot(path, config));
     });
 }

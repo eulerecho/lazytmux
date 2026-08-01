@@ -1,5 +1,6 @@
 #include <lazytmux/io/process.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <chrono>
@@ -161,13 +162,16 @@ Result<void> capture_output(UniqueFd& stdout_read,
     std::size_t total_output_bytes = 0;
     int open = 2;
     while (open > 0) {
+        if (options.stop_token.stop_requested()) {
+            return std::unexpected(Error{ErrorKind::kCancelled, "child process cancelled"});
+        }
         const auto timeout_ms = poll_timeout_ms(deadline);
         if (timeout_ms == 0) {
             return std::unexpected(
                 Error{ErrorKind::kTimeout,
                       std::format("child process timed out after {} ms", options.timeout.count())});
         }
-        const auto ready = ::poll(fds.data(), fds.size(), timeout_ms);
+        const auto ready = ::poll(fds.data(), fds.size(), std::min(timeout_ms, 25));
         if (ready < 0) {
             if (errno == EINTR) {
                 continue;
@@ -176,9 +180,7 @@ Result<void> capture_output(UniqueFd& stdout_read,
                 Error{ErrorKind::kIo, errno_message("failed to poll child output")});
         }
         if (ready == 0) {
-            return std::unexpected(
-                Error{ErrorKind::kTimeout,
-                      std::format("child process timed out after {} ms", options.timeout.count())});
+            continue;
         }
 
         for (std::size_t i = 0; i < fds.size(); ++i) {
@@ -206,7 +208,9 @@ Result<void> capture_output(UniqueFd& stdout_read,
     return {};
 }
 
-Result<int> wait_for(pid_t pid, std::optional<Clock::time_point> deadline = {}) {
+Result<int> wait_for(pid_t pid,
+                     std::optional<Clock::time_point> deadline = {},
+                     std::stop_token stop = {}) {
     int status = 0;
     for (;;) {
         const auto r = ::waitpid(pid, &status, deadline.has_value() ? WNOHANG : 0);
@@ -217,6 +221,9 @@ Result<int> wait_for(pid_t pid, std::optional<Clock::time_point> deadline = {}) 
             continue;
         }
         if (r == 0) {
+            if (stop.stop_requested()) {
+                return std::unexpected(Error{ErrorKind::kCancelled, "child process cancelled"});
+            }
             if (Clock::now() >= *deadline) {
                 return std::unexpected(
                     Error{ErrorKind::kTimeout, "child process timed out waiting for exit"});
@@ -247,6 +254,10 @@ Result<CommandResult> run_command(std::span<const std::string> argv,
     auto valid_options = validate_options(options);
     if (!valid_options) {
         return std::unexpected(std::move(valid_options).error());
+    }
+    if (options.stop_token.stop_requested()) {
+        return std::unexpected(
+            Error{ErrorKind::kCancelled, "child process cancelled before start"});
     }
 
     auto stdout_pipe = make_pipe("stdout");
@@ -284,8 +295,8 @@ Result<CommandResult> run_command(std::span<const std::string> argv,
     if (!captured) {
         request_child_termination(pid);
     }
-    auto exit_code = wait_for(pid, deadline);
-    if (!exit_code && exit_code.error().kind() == ErrorKind::kTimeout) {
+    auto exit_code = wait_for(pid, deadline, options.stop_token);
+    if (!exit_code) {
         request_child_termination(pid);
         (void)wait_for(pid);
     }

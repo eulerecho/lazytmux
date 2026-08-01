@@ -1,4 +1,5 @@
 #include <lazytmux/snapshots/restore.hpp>
+#include <lazytmux/snapshots/save.hpp>
 
 #include <chrono>
 #include <filesystem>
@@ -59,6 +60,31 @@ TEST(SnapshotRestoreTest, LocateRestoreScriptFindsFirstExistingCandidate) {
     });
     ASSERT_TRUE(found.has_value()) << found.error().display();
     EXPECT_EQ(*found, script);
+}
+
+TEST(SnapshotSaveTest, TargetsSelectedSocketAndTreatsStderrAsFailure) {
+    TempDir tmp;
+    auto runner = tmux::CommandRunner{
+        .run = [](std::span<const std::string> args,
+                  const tmux::RunConfig& config) -> Result<std::string> {
+            EXPECT_EQ(config.socket.value, "chosen");
+            EXPECT_EQ(args.back(), "#{socket_path}");
+            return "/tmp/selected socket;literal.sock\n";
+        },
+        .run_status = {},
+    };
+    tmux::RunConfig config;
+    config.socket = tmux::SocketSelection::named("chosen");
+    const auto script = write_script(
+        tmp.path(),
+        "[ \"$TMUX\" = '/tmp/selected socket;literal.sock,0,0' ] && [ -z \"$TMUX_PANE\" ]\n");
+    auto saved = save_snapshot(runner, config, {script});
+    ASSERT_TRUE(saved) << saved.error().display();
+    write_script(tmp.path(), "echo save-failed >&2; exit 0\n");
+    saved = save_snapshot(runner, config, {script});
+    ASSERT_FALSE(saved);
+    EXPECT_EQ(saved.error().kind(), ErrorKind::kExternalCommandFailure);
+    EXPECT_NE(saved.error().message().find("save-failed"), std::string_view::npos);
 }
 
 TEST(SnapshotRestoreTest, RestoreUpdatesLastSymlinkAndRunsScript) {
@@ -123,6 +149,33 @@ TEST(SnapshotRestoreTest, TimeoutRollsBackLastSymlink) {
     const auto restored = restore_snapshot(snapshot, config);
     ASSERT_FALSE(restored.has_value());
     EXPECT_EQ(restored.error().kind(), ErrorKind::kTimeout);
+    EXPECT_EQ(std::filesystem::read_symlink(tmp.path() / "last"), previous);
+}
+
+TEST(SnapshotRestoreTest, CancellingActiveWorkerRollsBackLastLink) {
+    TempDir tmp;
+    const auto snapshot = tmp.path() / "snapshot.txt";
+    std::ofstream(snapshot) << "state\t2\n";
+    const auto previous = tmp.path() / "previous.txt";
+    const auto marker = tmp.path() / "started";
+    std::filesystem::create_symlink(previous, tmp.path() / "last");
+    RestoreConfig config;
+    config.script_candidates = {
+        write_script(tmp.path(), "touch " + marker.string() + "; sleep 10\n")};
+    RestoreWorker worker{snapshot, config};
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{2};
+    while (!std::filesystem::exists(marker) && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+    ASSERT_TRUE(std::filesystem::exists(marker));
+    worker.request_stop();
+    while (!worker.ready() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+    auto result = worker.try_take();
+    ASSERT_TRUE(result);
+    ASSERT_FALSE(*result);
+    EXPECT_EQ(result->error().kind(), ErrorKind::kCancelled);
     EXPECT_EQ(std::filesystem::read_symlink(tmp.path() / "last"), previous);
 }
 

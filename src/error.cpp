@@ -27,6 +27,10 @@ std::string_view error_kind_name(ErrorKind kind) noexcept {
             return "external-command-failure";
         case ErrorKind::kTimeout:
             return "timeout";
+        case ErrorKind::kCancelled:
+            return "cancelled";
+        case ErrorKind::kPending:
+            return "pending";
         case ErrorKind::kIo:
             return "io";
         case ErrorKind::kUnsupportedPlatform:

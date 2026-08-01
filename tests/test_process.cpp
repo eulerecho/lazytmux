@@ -3,6 +3,7 @@
 #include <chrono>
 #include <gtest/gtest.h>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace lazytmux::io {
@@ -76,6 +77,31 @@ TEST(ProcessRunnerTest, StatusIsFalseForNonzeroExit) {
     auto result = run_command_status(argv);
     ASSERT_TRUE(result.has_value()) << result.error().display();
     EXPECT_FALSE(*result);
+}
+
+TEST(ProcessRunnerTest, CancellationInterruptsOpenAndClosedOutputStreams) {
+    for (const auto* command : {"sleep 10", "exec 1>&- 2>&-; sleep 10"}) {
+        std::stop_source source;
+        std::jthread cancel([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds{40});
+            source.request_stop();
+        });
+        const auto started = std::chrono::steady_clock::now();
+        const std::vector<std::string> argv{"/bin/sh", "-c", command};
+        auto result = run_command(argv, CommandOptions{.stop_token = source.get_token()});
+        ASSERT_FALSE(result);
+        EXPECT_EQ(result.error().kind(), ErrorKind::kCancelled);
+        EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds{1});
+    }
+}
+
+TEST(ProcessRunnerTest, CancelledBeforeStartDoesNotExecute) {
+    std::stop_source source;
+    source.request_stop();
+    const std::vector<std::string> argv{"/bin/sh", "-c", "exit 99"};
+    auto result = run_command(argv, CommandOptions{.stop_token = source.get_token()});
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().kind(), ErrorKind::kCancelled);
 }
 
 TEST(ProcessRunnerTest, StatusPropagatesTimeout) {

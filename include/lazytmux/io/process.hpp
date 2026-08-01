@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstddef>
 #include <span>
+#include <stop_token>
 #include <string>
 
 /// @file
@@ -26,6 +27,10 @@ struct CommandOptions {
 
     /// @brief Maximum combined stdout/stderr bytes to capture.
     std::size_t max_output_bytes{kDefaultMaxCapturedOutputBytes};
+
+    /// @brief Cancellation kills the child process group and reaps the direct child.
+    /// @note Checked before spawn and at most every 25 ms while waiting.
+    std::stop_token stop_token{};
 };
 
 /// @brief Captured result from a completed child process.

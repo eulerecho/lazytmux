@@ -33,6 +33,10 @@ enum class ErrorKind {
     kExternalCommandFailure,
     /// @brief An operation exceeded its deadline.
     kTimeout,
+    /// @brief The caller cancelled an operation.
+    kCancelled,
+    /// @brief An asynchronous query has no completed result yet; callers should retain their view.
+    kPending,
     /// @brief Filesystem, process, socket, or other OS I/O failed.
     kIo,
     /// @brief The current platform cannot support the requested operation.
