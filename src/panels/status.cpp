@@ -26,6 +26,9 @@ StatusPanel::StatusPanel(AppState& state, tmux::CommandRunner runner, tmux::RunC
 Result<void> StatusPanel::refresh() {
     auto info = tmux::server_info(runner_, config_);
     if (!info.has_value()) {
+        if (info.error().kind() == ErrorKind::kPending) {
+            return {};
+        }
         auto error = std::move(info).error();
         state_->set_refresh_error(kPanel, error);
         return std::unexpected(std::move(error));
@@ -33,6 +36,9 @@ Result<void> StatusPanel::refresh() {
 
     auto clients = tmux::list_clients(runner_, config_);
     if (!clients.has_value()) {
+        if (clients.error().kind() == ErrorKind::kPending) {
+            return {};
+        }
         auto error = std::move(clients).error();
         state_->set_refresh_error(kPanel, error);
         return std::unexpected(std::move(error));

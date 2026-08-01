@@ -143,6 +143,9 @@ Result<void> run_interactive_loop(App& app) {
     while (!loop.HasQuitted()) {
         screen.PostEvent(ftxui::Event::Custom);
         loop.RunOnce();
+        if (app.quit_requested()) {
+            screen.ExitLoopClosure()();
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds{50});
     }
     return {};
@@ -236,6 +239,24 @@ Dependencies default_dependencies(const tmux::SocketSelection& socket) {
     };
     auto loaded = config::load_config();
     dependencies.app.theme = loaded.config.theme;
+    dependencies.app.templates = loaded.config.templates;
+    dependencies.app.keys = loaded.config.keys;
+    dependencies.app.live_updates = true;
+    dependencies.app.snapshot_loader =
+        [runner,
+         run_config](std::stop_token stop) mutable -> Result<std::vector<snapshots::Snapshot>> {
+        auto config = run_config;
+        config.command_options.stop_token = stop;
+        auto dir = snapshots::server_resurrect_dir(runner, config);
+        if (!dir) {
+            return std::unexpected(std::move(dir).error());
+        }
+        return *dir ? snapshots::list_snapshots_in(**dir)
+                    : Result<std::vector<snapshots::Snapshot>>{std::vector<snapshots::Snapshot>{}};
+    };
+    dependencies.app.directory_loader = [](std::stop_token stop) {
+        return zoxide::load_top(100, "zoxide", stop);
+    };
     if (loaded.warning.has_value()) {
         dependencies.app.startup_warnings.push_back(*loaded.warning);
     }

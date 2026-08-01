@@ -5,6 +5,7 @@
 #include <lazytmux/ui/popups/help.hpp>
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -47,6 +48,8 @@ public:
                                                             std::int64_t now_ms);
 
     void reset_pending();
+    /// @brief Whether a chord prefix has consumed input and awaits another key.
+    [[nodiscard]] bool awaiting_chord() const noexcept;
 
     [[nodiscard]] std::span<const Binding> bindings() const noexcept;
     [[nodiscard]] std::vector<ui::popups::HelpCommand> help_commands() const;
@@ -72,6 +75,12 @@ private:
 [[nodiscard]] std::vector<BindingSpec> default_binding_specs();
 [[nodiscard]] bool register_bindings(KeyMap& keymap, std::span<const BindingSpec> specs);
 [[nodiscard]] KeyMap default_keymap();
+
+/// @brief Stable configuration identifier for one default binding.
+[[nodiscard]] std::string binding_id(const BindingSpec& binding);
+/// @brief Apply overrides and reject unknown names, unsupported keys, and conflicting prefixes.
+/// @return A complete keymap, or an error suitable for a startup warning.
+[[nodiscard]] Result<KeyMap> configured_keymap(const std::map<std::string, std::string>& overrides);
 
 [[nodiscard]] std::string key_label(const ui::Key& key);
 [[nodiscard]] std::string chord_label(const ui::KeyChord& chord);

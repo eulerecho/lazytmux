@@ -45,6 +45,8 @@ public:
     [[nodiscard]] PopupResult handle_key(const Key& key);
     /// @brief Insert literal text at the cursor, sanitized to one valid UTF-8 line.
     void insert_text(std::string_view text);
+    /// @brief Replace the editable line and place the cursor at its end.
+    void set_value(std::string_view text);
     [[nodiscard]] ftxui::Element render(bool focused) const;
 
 private:

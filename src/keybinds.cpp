@@ -100,6 +100,10 @@ std::string named_key_label(KeyCode code) {
 
 KeyMap::KeyMap(std::int64_t chord_timeout_ms) : chord_timeout_ms_(chord_timeout_ms) {}
 
+bool KeyMap::awaiting_chord() const noexcept {
+    return !pending_.empty();
+}
+
 bool KeyMap::bind(ui::KeyScope scope,
                   ui::KeyChord chord,
                   actions::Action action,
@@ -238,7 +242,40 @@ std::optional<actions::Action> KeyMap::restart_with(const ui::KeyScope& scope,
 std::vector<BindingSpec> default_binding_specs() {
     return {
         global(single(Key::character('q')), Quit{}, "quit"),
+        global(single(Key::named(KeyCode::kEscape)),
+               actions::CancelOperation{},
+               "cancel background operation"),
+        scoped("snapshots", single(Key::character('s')), actions::SaveSnapshot{}, "save snapshot"),
         global(single(Key::character('?')), OpenHelp{}, "show help"),
+        global(single(Key::character(':')), actions::OpenCommandPrompt{}, "command prompt"),
+        global(single(Key::character('p')), actions::OpenProjectPicker{}, "project/session picker"),
+        global(single(Key::character('g')),
+               actions::OpenGlobalSearch{},
+               "search all sessions, windows and panes"),
+        scoped("windows",
+               single(Key::character('m')),
+               actions::OpenLayoutPicker{actions::LayoutOperation::kMoveWindow},
+               "move window to session"),
+        scoped("windows",
+               single(Key::character('L')),
+               actions::OpenLayoutPicker{actions::LayoutOperation::kSelectLayout},
+               "choose layout"),
+        scoped("panes",
+               single(Key::character('J')),
+               actions::OpenLayoutPicker{actions::LayoutOperation::kJoinPane},
+               "join pane into window"),
+        scoped("panes",
+               single(Key::character('S')),
+               actions::OpenLayoutPicker{actions::LayoutOperation::kSwapPane},
+               "swap pane"),
+        scoped("panes",
+               single(Key::character('o')),
+               actions::OpenLayoutPicker{actions::LayoutOperation::kRotate},
+               "rotate panes"),
+        scoped("panes",
+               single(Key::character('L')),
+               actions::OpenLayoutPicker{actions::LayoutOperation::kSelectLayout},
+               "choose layout"),
         global(single(Key::named(KeyCode::kTab)), FocusNext{}, "focus next panel"),
         global(single(Key::named(KeyCode::kTab, true)), FocusPrevious{}, "focus previous panel"),
         global(single(Key::character('/')), FocusFilter{}, "focus filter"),

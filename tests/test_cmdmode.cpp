@@ -1,3 +1,4 @@
+#include <lazytmux/cmdmode/action.hpp>
 #include <lazytmux/cmdmode/parse.hpp>
 
 #include <array>
@@ -26,6 +27,32 @@ std::vector<std::string> no_candidates(ArgKind) {
 
 std::vector<std::string> fixture_sessions(ArgKind) {
     return {"alpha", "beta", "my session"};
+}
+
+TEST(CommandActionTest, RejectsCommandsThatBypassGuardsAndCommandSequences) {
+    AppState state;
+    for (const auto* line : {"kill-server",
+                             "run-shell 'touch /tmp/no'",
+                             "source-file /tmp/no",
+                             "kill-pane %1 ; kill-server",
+                             "kill-session -a",
+                             "rename-session dev 'unterminated"}) {
+        EXPECT_FALSE(parse_action(line, state)) << line;
+    }
+}
+
+TEST(CommandActionTest, PreservesQuotedNamesAndTypedDestructiveTargets) {
+    AppState state;
+    auto rename = parse_action("rename-session 'my session' 'new name'", state);
+    ASSERT_TRUE(rename);
+    const auto* action = std::get_if<actions::RenameSession>(&*rename);
+    ASSERT_NE(action, nullptr);
+    EXPECT_EQ(action->session.as_str(), "my session");
+    EXPECT_EQ(action->new_name.as_str(), "new name");
+    auto kill = parse_action("kill-pane -t %12", state);
+    ASSERT_TRUE(kill);
+    ASSERT_TRUE(std::holds_alternative<actions::KillPane>(*kill));
+    EXPECT_EQ(std::get<actions::KillPane>(*kill).pane.as_str(), "%12");
 }
 
 TEST(TokenizeTest, WhitespaceSplitUnchangedForSimpleInput) {

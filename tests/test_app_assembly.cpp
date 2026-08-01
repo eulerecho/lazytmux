@@ -1,12 +1,15 @@
 #include <lazytmux/app.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <ftxui/screen/screen.hpp>
 #include <gtest/gtest.h>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -42,12 +45,18 @@ struct FakeRunner {
                     return "$1|||dev|||1|||0|||100\n";
                 }
                 if (!args.empty() && args[0] == "list-windows") {
+                    if (multi_session && args.size() > 1 && args[1] == "-a") {
+                        return "dev|||0|||@1|||editor|||1|||1\nops|||0|||@9|||logs|||1|||1\n";
+                    }
                     if (multi_session && args.size() > 2 && args[2] == "ops") {
                         return "ops|||0|||@9|||logs|||1|||1\n";
                     }
                     return "dev|||0|||@1|||editor|||1|||1\n";
                 }
                 if (!args.empty() && args[0] == "list-panes") {
+                    if (multi_session && args.size() > 1 && args[1] == "-a") {
+                        return "@1|||0|||%1|||nvim|||/repo|||1\n@9|||0|||%9|||tail|||/ops|||1\n";
+                    }
                     if (multi_session && args.size() > 2 && args[2] == "@9") {
                         return "@9|||0|||%9|||tail|||/ops|||1\n";
                     }
@@ -198,7 +207,7 @@ TEST(AppAssemblyTest, UsesLazygitPanelLayout) {
     EXPECT_NE(rendered.find("[1]-Status"), std::string::npos);
     EXPECT_NE(rendered.find("[2]-Sessions"), std::string::npos);
     EXPECT_NE(rendered.find("[0]-Session Overview"), std::string::npos);
-    EXPECT_NE(rendered.find("Focus: tab/0-5"), std::string::npos);
+    EXPECT_NE(rendered.find("g: search | ?: help | q: quit"), std::string::npos);
 
     const auto sessions_column = first_column_of(rendered, "[2]-Sessions");
     const auto capture_column = first_column_of(rendered, "[0]-Session Overview");
@@ -395,7 +404,7 @@ TEST(AppAssemblyTest, HelpKeyOpensAndClosesHelpOverlay) {
     EXPECT_EQ(render_to_string(app).find("show help"), std::string::npos);
 }
 
-TEST(AppAssemblyTest, TemplateKeyOpensInputAndMaterializesSubmittedTemplate) {
+TEST(AppAssemblyTest, TemplatePickerChoosesDirectoryAndSessionName) {
     FakeRunner fake;
     std::optional<actions::MaterializeTemplate> materialized;
     auto app = App{AppDependencies{
@@ -412,6 +421,9 @@ TEST(AppAssemblyTest, TemplateKeyOpensInputAndMaterializesSubmittedTemplate) {
         .snapshot_deleter = {},
         .session_visit_recorder = {},
         .current_pane = {},
+        .templates = {.map = {{tmux::TemplateName::from_validated("dev"),
+                               config::Template{.windows = {{"editor", "nvim"}}}}},
+                      .errors = {}},
     }};
     ASSERT_TRUE(app.refresh_all().has_value());
 
@@ -421,11 +433,69 @@ TEST(AppAssemblyTest, TemplateKeyOpensInputAndMaterializesSubmittedTemplate) {
     EXPECT_TRUE(app.handle_key(ui::Key::character('e'), 120));
     EXPECT_TRUE(app.handle_key(ui::Key::character('v'), 130));
     EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 140));
+    EXPECT_NE(render_to_string(app).find("Working Directory"), std::string::npos);
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kArrowDown), 150));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 160));
+    EXPECT_TRUE(app.handle_key(ui::Key::character('u', true), 170));
+    EXPECT_TRUE(
+        app.handle_key(ui::Key::literal(std::filesystem::temp_directory_path().string()), 180));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 190));
+    EXPECT_TRUE(app.handle_key(ui::Key::character('u', true), 200));
+    EXPECT_TRUE(app.handle_key(ui::Key::literal("my-project"), 210));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 220));
 
     ASSERT_TRUE(materialized.has_value());
-    EXPECT_EQ(materialized->session.as_str(), "dev");
+    EXPECT_EQ(materialized->session.as_str(), "my-project");
     EXPECT_EQ(materialized->template_name.as_str(), "dev");
-    EXPECT_EQ(materialized->path, std::filesystem::current_path());
+    EXPECT_EQ(materialized->path, std::filesystem::temp_directory_path());
+}
+
+TEST(AppAssemblyTest, CommandPromptCompletesRemembersAndGuardsDestructiveActions) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all());
+    EXPECT_TRUE(app.handle_key(ui::Key::character(':'), 100));
+    EXPECT_TRUE(app.handle_key(ui::Key::literal("kill-p"), 110));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kTab), 120));
+    EXPECT_NE(render_to_string(app).find("kill-pane"), std::string::npos);
+    EXPECT_TRUE(app.handle_key(ui::Key::literal(" %1"), 130));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 140));
+    EXPECT_NE(render_to_string(app).find("Kill pane"), std::string::npos);
+    EXPECT_TRUE(fake.status_calls.empty());
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEscape), 150));
+    EXPECT_TRUE(app.handle_key(ui::Key::character(':'), 160));
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kArrowUp), 170));
+    EXPECT_NE(render_to_string(app).find("kill-pane %1"), std::string::npos);
+    EXPECT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEscape), 180));
+    EXPECT_TRUE(fake.status_calls.empty());
+}
+
+TEST(AppAssemblyTest, QuitCancelsBackgroundSaveAndWaitsForCompletion) {
+    FakeRunner fake;
+    std::atomic<bool> stopped{false};
+    AppDependencies dependencies;
+    dependencies.tmux_runner = fake.command_runner();
+    dependencies.snapshot_lister = []() -> Result<std::vector<snapshots::Snapshot>> {
+        return std::vector<snapshots::Snapshot>{};
+    };
+    dependencies.snapshot_saver = [&](std::stop_token stop) -> Result<void> {
+        while (!stop.stop_requested()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        stopped = true;
+        return std::unexpected(Error{ErrorKind::kCancelled, "save cancelled"});
+    };
+    App app{std::move(dependencies)};
+    ASSERT_TRUE(app.handle_action(actions::SaveSnapshot{}, 100));
+    ASSERT_TRUE(app.handle_action(actions::Quit{}, 110));
+    EXPECT_FALSE(app.quit_requested());
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{2};
+    while (!app.quit_requested() && std::chrono::steady_clock::now() < deadline) {
+        app.tick(120);
+        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+    }
+    EXPECT_TRUE(stopped.load());
+    EXPECT_TRUE(app.quit_requested());
 }
 
 TEST(AppAssemblyTest, QuitKeyRequestsQuit) {
@@ -435,6 +505,81 @@ TEST(AppAssemblyTest, QuitKeyRequestsQuit) {
     EXPECT_TRUE(app.handle_key(ui::Key::character('q'), 100));
 
     EXPECT_TRUE(app.quit_requested());
+}
+
+TEST(AppAssemblyTest, GlobalSearchFindsAnotherProjectsPaneAndPreviewsIt) {
+    FakeRunner fake;
+    fake.multi_session = true;
+    auto app = make_app(fake, true);
+    ASSERT_TRUE(app.refresh_all());
+    ASSERT_TRUE(app.handle_key(ui::Key::character('g'), 100));
+    ASSERT_TRUE(app.handle_key(ui::Key::literal("/ops"), 110));
+    const auto screen = render_to_string(app);
+    EXPECT_NE(screen.find("ops:logs/%9"), std::string::npos);
+    EXPECT_NE(screen.find("ops capture"), std::string::npos);
+    ASSERT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 120));
+    ASSERT_TRUE(app.exit_request());
+    EXPECT_EQ(app.exit_request()->argv.back(), "%9");
+    EXPECT_EQ(app.state().selected_session()->as_str(), "ops");
+}
+
+TEST(AppAssemblyTest, LayoutPickersKeepSourceAndSendStableDestinationIds) {
+    FakeRunner fake;
+    fake.multi_session = true;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all());
+    ASSERT_TRUE(app.handle_key(ui::Key::character('4'), 100));
+    ASSERT_TRUE(app.handle_key(ui::Key::character('J'), 110));
+    ASSERT_TRUE(app.handle_key(ui::Key::literal("ops"), 120));
+    ASSERT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 130));
+    ASSERT_FALSE(fake.status_calls.empty());
+    EXPECT_EQ(fake.status_calls.back().args,
+              (std::vector<std::string>{"join-pane", "-s", "%1", "-t", "@9"}));
+    ASSERT_TRUE(app.handle_key(ui::Key::character('L'), 140));
+    ASSERT_TRUE(app.handle_key(ui::Key::literal("tiled"), 150));
+    ASSERT_TRUE(app.handle_key(ui::Key::named(ui::KeyCode::kEnter), 160));
+    EXPECT_EQ(fake.status_calls.back().args,
+              (std::vector<std::string>{"select-layout", "-t", "@1", "tiled"}));
+}
+
+TEST(AppAssemblyTest, CompactLayoutSupportsEveryPanelAndPromptsAtSixtyByEighteen) {
+    FakeRunner fake;
+    auto app = make_app(fake);
+    ASSERT_TRUE(app.refresh_all());
+    for (const auto key : {'0', '1', '2', '3', '4', '5'}) {
+        ASSERT_TRUE(app.handle_key(ui::Key::character(key), 100));
+        const auto screen = render_to_string(app, 60, 18);
+        EXPECT_EQ(screen.find("Terminal too small"), std::string::npos);
+        EXPECT_NE(screen.find("Sessions"), std::string::npos);
+    }
+    ASSERT_TRUE(app.handle_key(ui::Key::character(':'), 110));
+    ASSERT_TRUE(app.handle_key(ui::Key::literal(std::string(100, 'a') + "END"), 120));
+    EXPECT_NE(render_to_string(app, 60, 18).find("END"), std::string::npos);
+    EXPECT_NE(render_to_string(app, 59, 18).find("Terminal too small"), std::string::npos);
+}
+
+TEST(AppAssemblyTest, SlowBackgroundQueriesDoNotBlockInputOrQuit) {
+    std::atomic<bool> querying{false};
+    AppDependencies dependencies;
+    dependencies.live_updates = true;
+    dependencies.snapshot_lister = []() -> Result<std::vector<snapshots::Snapshot>> {
+        return std::vector<snapshots::Snapshot>{};
+    };
+    dependencies.tmux_runner.run = [&](std::span<const std::string>,
+                                       const tmux::RunConfig& config) -> Result<std::string> {
+        querying = true;
+        while (!config.command_options.stop_token.stop_requested()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        return std::unexpected(Error{ErrorKind::kCancelled, "cancelled"});
+    };
+    App app{std::move(dependencies)};
+    const auto started = std::chrono::steady_clock::now();
+    ASSERT_TRUE(app.refresh_all());
+    ASSERT_TRUE(app.handle_key(ui::Key::character('4'), 100));
+    ASSERT_TRUE(app.handle_key(ui::Key::character('q'), 110));
+    EXPECT_TRUE(app.quit_requested());
+    EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::milliseconds{100});
 }
 
 TEST(AppAssemblyTest, AttachActionSetsExitRequestAndQuit) {

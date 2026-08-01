@@ -7,6 +7,11 @@
 
 namespace lazytmux::ui::popups {
 
+void InputPopup::set_value(std::string_view value) {
+    value_ = text::single_line(value);
+    cursor_ = value_.size();
+}
+
 namespace {
 
 bool is_space(char ch) {
@@ -126,13 +131,14 @@ ftxui::Element InputPopup::render(bool focused) const {
                                std::move(cursor),
                                ftxui::text(value_.substr(end))}) |
                   ftxui::xframe | ftxui::flex;
-    return state_.render_frame(ftxui::vbox({
-                                   ftxui::paragraph(prompt_),
-                                   ftxui::separator(),
-                                   ftxui::hbox({ftxui::text("> "), std::move(editor)}) |
-                                       ftxui::color(theme_color(state_.theme().prompt_accent)),
-                               }) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, state_.sizing().width),
-                               focused);
+    return state_.render_frame(
+        ftxui::vbox({
+            ftxui::paragraph(prompt_),
+            ftxui::separator(),
+            ftxui::hbox({ftxui::text("> "), std::move(editor)}) |
+                ftxui::color(theme_color(state_.theme().prompt_accent)),
+        }) | ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, state_.sizing().width),
+        focused);
 }
 
 void InputPopup::move_cursor_left() {

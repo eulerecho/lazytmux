@@ -517,6 +517,11 @@ TEST(LiveTmuxTest, TuiStartsRefreshesAndHandlesGlobalKeys) {
     bool loop_called = false;
     dependencies.loop = [&](App& app) -> Result<void> {
         loop_called = true;
+        for (int attempt = 0; attempt < kPollAttempts && app.state().sessions().empty();
+             ++attempt) {
+            app.tick(attempt * 50);
+            std::this_thread::sleep_for(kPollDelay);
+        }
         EXPECT_FALSE(app.state().sessions().empty());
 
         EXPECT_TRUE(app.handle_key(ui::Key::character('r'), 100));
@@ -534,6 +539,83 @@ TEST(LiveTmuxTest, TuiStartsRefreshesAndHandlesGlobalKeys) {
     ASSERT_TRUE(exit_code.has_value()) << exit_code.error().display();
     EXPECT_EQ(*exit_code, 0);
     EXPECT_TRUE(loop_called);
+}
+
+TEST(LiveTmuxTest, GlobalSearchAttachesToExactPaneOnSelectedServer) {
+    if (!tmux_available()) {
+        GTEST_SKIP() << "tmux executable is not available";
+    }
+    LiveTmuxServer host{"search_host"};
+    LiveTmuxServer target{"search_target"};
+    ASSERT_TRUE(host.start());
+    ASSERT_TRUE(target.start());
+    const auto project = target.root() / "unique_search_project";
+    write_file(host.root() / "config/lazytmux/config.toml",
+               "[keys]\n\"app.global_search\" = \"Ctrl-p\"\n");
+    std::filesystem::create_directories(project);
+    const auto session = target.session("project");
+    auto created =
+        tmux::new_session_with_ids(session, "shell", target.root(), true, target.config());
+    ASSERT_TRUE(created) << created.error().display();
+    auto destination = tmux::split_pane_with_id(
+        created->pane_id, project, tmux::SplitDirection::kHorizontal, target.config());
+    ASSERT_TRUE(destination) << destination.error().display();
+    ASSERT_TRUE(tmux::send_keys(
+        *destination, "printf 'search-preview-marker\\n'", tmux::SendEnter::kYes, target.config()));
+    ASSERT_TRUE(tmux::run_status(
+        std::vector<std::string>{"select-pane", "-t", std::string{created->pane_id.as_str()}},
+        target.config()));
+
+    auto launched =
+        tmux::run(std::vector<std::string>{"new-window",
+                                           "-d",
+                                           "-P",
+                                           "-F",
+                                           "#{pane_id}",
+                                           "-t",
+                                           std::string{host.session("bootstrap").as_str()},
+                                           "/usr/bin/env",
+                                           "HOME=" + (host.root() / "home").string(),
+                                           "XDG_CONFIG_HOME=" + (host.root() / "config").string(),
+                                           "XDG_STATE_HOME=" + (host.root() / "state").string(),
+                                           "TERM=xterm-256color",
+                                           lazytmux_binary(),
+                                           "-S",
+                                           target.config().socket.value},
+                  host.config());
+    ASSERT_TRUE(launched) << launched.error().display();
+    while (!launched->empty() && launched->back() == '\n') {
+        launched->pop_back();
+    }
+    auto pane = tmux::PaneId::make(*launched);
+    ASSERT_TRUE(pane);
+    ASSERT_TRUE(tmux::run_status(
+        std::vector<std::string>{"resize-window", "-t", *launched, "-x", "120", "-y", "40"},
+        host.config()));
+    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "[2]-Sessions"));
+    ASSERT_TRUE(tmux::run_status(
+        std::vector<std::string>{"send-keys", "-t", *launched, "C-p", "unique_search_project"},
+        host.config()));
+    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "search-preview-marker"));
+    ASSERT_TRUE(tmux::run_status(std::vector<std::string>{"send-keys", "-t", *launched, "Enter"},
+                                 host.config()));
+    bool attached = false;
+    for (int attempt = 0; attempt < kPollAttempts; ++attempt) {
+        auto clients = tmux::list_clients(target.config());
+        auto selected = tmux::run(
+            std::vector<std::string>{
+                "display-message", "-p", "-t", std::string{session.as_str()}, "#{pane_id}"},
+            target.config());
+        if (clients &&
+            std::ranges::any_of(*clients,
+                                [&](const auto& client) { return client.session == session; }) &&
+            selected && *selected == std::string{destination->as_str()} + "\n") {
+            attached = true;
+            break;
+        }
+        std::this_thread::sleep_for(kPollDelay);
+    }
+    EXPECT_TRUE(attached);
 }
 
 TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle) {
@@ -557,6 +639,8 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
         write_file(snapshots_dir / "tmux_resurrect_20260701T120000.txt", "state\t2\n");
         write_file(plugin / "scripts/restore.sh",
                    "sleep 0.2\ntmux set-option -g @beta-restore complete\n");
+        write_file(plugin / "scripts/save.sh",
+                   "sleep 0.2\ntmux set-option -g @tui-save complete\n");
     }
     write_file(home / "config/lazytmux/config.toml",
                "[theme]\nfocus_border = '#123456'\nborder_style = 'double'\n");
@@ -690,7 +774,29 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
     ASSERT_TRUE(marker.has_value());
     EXPECT_TRUE(marker->empty());
 
+    keys({"5", "s"});
+    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "Snapshot saved"));
+    if (real_plugin == nullptr || *real_plugin == '\0') {
+        marker = tmux::run(std::vector<std::string>{"show-option", "-gqv", "@tui-save"},
+                           target.config());
+        ASSERT_TRUE(marker);
+        EXPECT_EQ(*marker, "complete\n");
+        marker =
+            tmux::run(std::vector<std::string>{"show-option", "-gqv", "@tui-save"}, host.config());
+        ASSERT_TRUE(marker);
+        EXPECT_TRUE(marker->empty());
+    }
+    keys({":", "new-session command_created " + target.root().string(), "Enter"});
+    ASSERT_TRUE(
+        capture_eventually_contains(*pane, host.config(), "Created session: command_created"));
+    auto command_created = tmux::SessionName::make("command_created");
+    ASSERT_TRUE(command_created);
+    auto exists = tmux::session_exists(*command_created, target.config());
+    ASSERT_TRUE(exists && *exists);
+
     ASSERT_TRUE(command({"resize-window", "-t", *launched, "-x", "80", "-y", "20"}).has_value());
+    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "0 View"));
+    ASSERT_TRUE(command({"resize-window", "-t", *launched, "-x", "59", "-y", "17"}).has_value());
     ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "Terminal too small"));
     ASSERT_TRUE(command({"resize-window", "-t", *launched, "-x", "120", "-y", "40"}).has_value());
     ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "[2]-Sessions"));

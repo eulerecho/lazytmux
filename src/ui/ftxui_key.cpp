@@ -62,6 +62,24 @@ std::optional<Key> key_from_ftxui(const ftxui::Event& event) {
     if (event == ftxui::Event::ArrowRight) {
         return Key::named(KeyCode::kArrowRight);
     }
+    const auto& raw = event.input();
+    if (raw == "\b") {
+        return Key::named(KeyCode::kBackspace);
+    }
+    if (raw == "\n") {
+        return Key::named(KeyCode::kEnter);
+    }
+    if (raw.size() == 1 && raw[0] >= 1 && raw[0] <= 26) {
+        return Key::character(static_cast<char>('a' + raw[0] - 1), true);
+    }
+    if (raw.size() == 2 && raw[0] == '\x1b') {
+        if (raw[1] >= ' ' && raw[1] <= '~') {
+            return Key::character(raw[1], false, true);
+        }
+        if (raw[1] >= 1 && raw[1] <= 26) {
+            return Key::character(static_cast<char>('a' + raw[1] - 1), true, true);
+        }
+    }
     return std::nullopt;
 }
 

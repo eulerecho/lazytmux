@@ -75,9 +75,11 @@ Result<std::vector<Entry>> parse_entries(std::string_view text) {
     return entries;
 }
 
-Result<std::vector<Entry>> load_top(std::size_t limit, const std::string& executable) {
+Result<std::vector<Entry>> load_top(std::size_t limit,
+                                    const std::string& executable,
+                                    std::stop_token stop) {
     const std::vector<std::string> argv{executable, "query", "--list", "--score"};
-    auto result = io::run_command(argv);
+    auto result = io::run_command(argv, {.timeout = std::chrono::seconds{2}, .stop_token = stop});
     if (!result) {
         return std::unexpected(std::move(result).error());
     }

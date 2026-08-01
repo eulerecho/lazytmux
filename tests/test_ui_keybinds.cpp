@@ -15,6 +15,14 @@ TEST(InputDecoderTest, UnicodeAndMultiCharacterEventsAreLiteral) {
     EXPECT_EQ(key_from_ftxui(ftxui::Event::Character("quit")), Key::literal("quit"));
 }
 
+TEST(InputDecoderTest, ConfigurableControlAndAltShortcutsDecodeFromTerminalBytes) {
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::Special("\x10")), Key::character('p', true));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::Special("\x0f")), Key::character('o', true));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::Special("\x1bp")), Key::character('p', false, true));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::Special("\x1b\x10")), Key::character('p', true, true));
+    EXPECT_EQ(key_from_ftxui(ftxui::Event::Special("\n")), Key::named(KeyCode::kEnter));
+}
+
 TEST(InputDecoderTest, BracketedPasteIsAtomicAndNeverAShortcut) {
     InputDecoder decoder;
     EXPECT_FALSE(decoder.decode(ftxui::Event::Special("\x1b[200~")));

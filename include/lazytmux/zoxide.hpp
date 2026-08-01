@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,6 +40,7 @@ struct Entry {
 /// @return @ref Error when zoxide exits non-zero or prints
 ///         malformed output.
 [[nodiscard]] Result<std::vector<Entry>> load_top(std::size_t limit,
-                                                  const std::string& executable = "zoxide");
+                                                  const std::string& executable = "zoxide",
+                                                  std::stop_token stop = {});
 
 }  // namespace lazytmux::zoxide

@@ -14,12 +14,11 @@ std::string switch_target_arg(const tmux::SwitchTarget& target) {
     return std::visit([](const auto& value) { return std::string{value.as_str()}; }, target);
 }
 
-std::vector<std::string> attach_argv(const tmux::SessionName& session,
-                                     const tmux::RunConfig& config) {
+std::vector<std::string> attach_argv(const AttachSession& action, const tmux::RunConfig& config) {
     const std::vector<std::string> args{
         "attach-session",
         "-t",
-        std::string{session.as_str()},
+        action.target ? switch_target_arg(*action.target) : std::string{action.session.as_str()},
     };
     return tmux::argv_for(args, config);
 }
@@ -89,6 +88,28 @@ Result<void> ActionHandler::handle(const Action& action) {
                 return handle_swap_windows(concrete);
             } else if constexpr (std::is_same_v<T, MoveWindow>) {
                 return handle_move_window(concrete);
+            } else if constexpr (std::is_same_v<T, SwapPanes>) {
+                auto result = tmux::swap_panes(concrete.lhs,
+                                               concrete.rhs,
+                                               dependencies_.tmux_runner,
+                                               dependencies_.run_config);
+                if (!result) {
+                    return fail(std::move(result).error());
+                }
+                notify_info("Swapped panes", "pane");
+                request_refresh();
+                return {};
+            } else if constexpr (std::is_same_v<T, SelectLayout>) {
+                auto result = tmux::select_layout(concrete.window,
+                                                  concrete.layout,
+                                                  dependencies_.tmux_runner,
+                                                  dependencies_.run_config);
+                if (!result) {
+                    return fail(std::move(result).error());
+                }
+                notify_info("Applied layout", "window");
+                request_refresh();
+                return {};
             } else if constexpr (std::is_same_v<T, SplitPane>) {
                 return handle_split_pane(concrete);
             } else if constexpr (std::is_same_v<T, KillPane>) {
@@ -165,7 +186,7 @@ Result<void> ActionHandler::attach_session_confirmed(const AttachSession& action
 
     effects_.exit_request = ExitRequest{
         .kind = ExitRequestKind::kAttachSession,
-        .argv = attach_argv(action.session, dependencies_.run_config),
+        .argv = attach_argv(action, dependencies_.run_config),
     };
     return {};
 }

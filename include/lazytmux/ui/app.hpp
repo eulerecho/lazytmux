@@ -55,6 +55,8 @@ public:
     void register_popup(PopupSpec popup);
     void set_panel_layout(PanelLayoutRenderer layout);
     void set_theme(config::Theme theme);
+    /// @brief Set the minimum renderable dimensions for an application's layout.
+    void set_minimum_size(int width, int height);
 
     [[nodiscard]] bool open_popup(const std::string& id);
     [[nodiscard]] bool close_popup(const std::string& id);

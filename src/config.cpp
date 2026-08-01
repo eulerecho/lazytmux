@@ -314,6 +314,19 @@ Result<Config> parse_config(std::string_view text) {
                 return std::unexpected(std::move(theme).error());
             }
             config.theme = *theme;
+        } else if (key_is(name, "keys")) {
+            const auto* keys = value.as_table();
+            if (keys == nullptr) {
+                return std::unexpected(Error{ErrorKind::kConfig, "keys must be a table"});
+            }
+            for (const auto& [binding, chord] : *keys) {
+                auto text_value = chord.value<std::string>();
+                if (!text_value) {
+                    return std::unexpected(
+                        Error{ErrorKind::kConfig, "keybindings must be strings"});
+                }
+                config.keys.emplace(binding.str(), *text_value);
+            }
         } else if (key_is(name, "templates")) {
             auto templates = parse_templates(value);
             if (!templates) {

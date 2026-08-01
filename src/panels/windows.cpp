@@ -34,6 +34,9 @@ Result<void> WindowsPanel::refresh() {
 
     auto windows = tmux::list_windows(*selected_session, runner_, config_);
     if (!windows.has_value()) {
+        if (windows.error().kind() == ErrorKind::kPending) {
+            return {};
+        }
         auto error = std::move(windows).error();
         state_->set_refresh_error(kPanel, error);
         return std::unexpected(std::move(error));

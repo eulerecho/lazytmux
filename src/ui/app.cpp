@@ -60,6 +60,11 @@ void App::set_theme(config::Theme theme) {
     theme_ = theme;
 }
 
+void App::set_minimum_size(int width, int height) {
+    min_width_ = std::max(1, width);
+    min_height_ = std::max(1, height);
+}
+
 bool App::open_popup(const std::string& id) {
     if (popup_by_id(id) == nullptr) {
         return false;

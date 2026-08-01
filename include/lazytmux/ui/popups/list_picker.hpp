@@ -1,5 +1,6 @@
 #pragma once
 
+#include <lazytmux/filter.hpp>
 #include <lazytmux/text.hpp>
 #include <lazytmux/ui/action.hpp>
 #include <lazytmux/ui/popup.hpp>
@@ -32,6 +33,8 @@ struct Choice {
 enum class FilterMode {
     kDisabled,
     kEnabled,
+    /// @brief Smart-case fuzzy matching, ordered by match score.
+    kFuzzy,
 };
 
 template <typename T>
@@ -83,6 +86,32 @@ public:
         return choices_[visible_[*selected_visible_]].label;
     }
 
+    /// @brief Copy the selected enabled value, or return empty when there is no selection.
+    [[nodiscard]] std::optional<T> selected_value() const {
+        if (!selected_visible_) {
+            return std::nullopt;
+        }
+        return choices_[visible_[*selected_visible_]].value;
+    }
+
+    /// @brief Refresh choices while retaining the filter and selected stable choice id.
+    void replace_choices(std::vector<Choice<T>> choices) {
+        std::optional<std::string> selected;
+        if (selected_visible_) {
+            selected = choices_[visible_[*selected_visible_]].id;
+        }
+        choices_ = std::move(choices);
+        rebuild_visible();
+        if (selected) {
+            for (std::size_t i = 0; i < visible_.size(); ++i) {
+                if (choices_[visible_[i]].id == *selected && choices_[visible_[i]].enabled) {
+                    selected_visible_ = i;
+                    break;
+                }
+            }
+        }
+    }
+
     [[nodiscard]] PopupResult handle_key(const Key& key) {
         if (closed()) {
             return PopupResult::handled_only();
@@ -118,19 +147,24 @@ public:
         if (key == Key::named(KeyCode::kEnter)) {
             return submit_selected();
         }
-        if (filter_mode_ == FilterMode::kEnabled && key == Key::named(KeyCode::kBackspace)) {
+        if (filter_mode_ != FilterMode::kDisabled && key == Key::named(KeyCode::kBackspace)) {
             if (!filter_.empty()) {
                 filter_.erase(text::previous(filter_, filter_.size()));
                 rebuild_visible();
             }
             return PopupResult::handled_only();
         }
-        if (filter_mode_ == FilterMode::kEnabled && key.code == KeyCode::kText) {
+        if (filter_mode_ != FilterMode::kDisabled && key == Key::character('u', true)) {
+            filter_.clear();
+            rebuild_visible();
+            return PopupResult::handled_only();
+        }
+        if (filter_mode_ != FilterMode::kDisabled && key.code == KeyCode::kText) {
             filter_ += text::single_line(key.text);
             rebuild_visible();
             return PopupResult::handled_only();
         }
-        if (filter_mode_ == FilterMode::kEnabled && key.code == KeyCode::kChar && !key.ctrl &&
+        if (filter_mode_ != FilterMode::kDisabled && key.code == KeyCode::kChar && !key.ctrl &&
             !key.alt && key.ch != '\0') {
             filter_ += text::single_line(std::string_view{&key.ch, 1});
             rebuild_visible();
@@ -140,10 +174,7 @@ public:
     }
 
     [[nodiscard]] ftxui::Element render(bool focused) const {
-        std::vector<ftxui::Element> rows{
-            ftxui::text(filter_mode_ == FilterMode::kEnabled ? "Filter: " + filter_ : ""),
-            ftxui::separator(),
-        };
+        std::vector<ftxui::Element> rows;
         if (visible_.empty()) {
             rows.push_back(ftxui::text(empty_text_));
         } else {
@@ -158,12 +189,18 @@ public:
                 }
                 auto row = ftxui::text(line);
                 if (selected_visible_.has_value() && *selected_visible_ == visible_index) {
-                    row = row | ftxui::inverted;
+                    row = row | ftxui::inverted | ftxui::focus;
                 }
                 rows.push_back(std::move(row));
             }
         }
-        return state_.render_frame(ftxui::vbox(std::move(rows)), focused);
+        return state_.render_frame(
+            ftxui::vbox({
+                ftxui::text(filter_mode_ != FilterMode::kDisabled ? "Filter: " + filter_ : ""),
+                ftxui::separator(),
+                ftxui::vbox(std::move(rows)) | ftxui::yframe | ftxui::flex,
+            }),
+            focused);
     }
 
 private:
@@ -178,10 +215,27 @@ private:
 
     void rebuild_visible() {
         visible_.clear();
+        FilterState fuzzy;
+        fuzzy.enter();
+        (void)fuzzy.insert_text(filter_);
+        std::vector<std::uint32_t> scores(choices_.size());
         for (std::size_t i = 0; i < choices_.size(); ++i) {
+            if (filter_mode_ == FilterMode::kFuzzy && !filter_.empty()) {
+                auto score = fuzzy.score(choices_[i].label + " " + choices_[i].description + " " +
+                                         choices_[i].id);
+                if (score) {
+                    visible_.push_back(i);
+                    scores[i] = *score;
+                }
+                continue;
+            }
             if (matches_filter(choices_[i])) {
                 visible_.push_back(i);
             }
+        }
+        if (filter_mode_ == FilterMode::kFuzzy && !filter_.empty()) {
+            std::ranges::stable_sort(visible_,
+                                     [&](auto lhs, auto rhs) { return scores[lhs] > scores[rhs]; });
         }
         select_first_enabled();
     }

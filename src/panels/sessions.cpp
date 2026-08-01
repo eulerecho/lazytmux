@@ -29,6 +29,9 @@ void SessionsPanel::set_frecency_index(frecency::Index index, std::int64_t now) 
 Result<void> SessionsPanel::refresh() {
     auto sessions = tmux::list_sessions(runner_, config_);
     if (!sessions.has_value()) {
+        if (sessions.error().kind() == ErrorKind::kPending) {
+            return {};
+        }
         auto error = std::move(sessions).error();
         state_->set_refresh_error(kPanel, error);
         return std::unexpected(std::move(error));

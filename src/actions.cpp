@@ -9,6 +9,14 @@ ActionMetadata metadata_for(const Quit&) {
     return {.name = "app.quit", .group = ActionGroup::kApp};
 }
 
+ActionMetadata metadata_for(const SaveSnapshot&) {
+    return {.name = "snapshots.save", .group = ActionGroup::kSnapshots};
+}
+
+ActionMetadata metadata_for(const CancelOperation&) {
+    return {.name = "app.cancel_operation", .group = ActionGroup::kApp};
+}
+
 ActionMetadata metadata_for(const Refresh&) {
     return {.name = "app.refresh", .group = ActionGroup::kApp};
 }
@@ -31,6 +39,27 @@ ActionMetadata metadata_for(const FocusFilter&) {
 
 ActionMetadata metadata_for(const OpenHelp&) {
     return {.name = "app.open_help", .group = ActionGroup::kApp};
+}
+
+ActionMetadata metadata_for(const OpenCommandPrompt&) {
+    return {.name = "app.command_prompt", .group = ActionGroup::kApp};
+}
+
+ActionMetadata metadata_for(const OpenProjectPicker&) {
+    return {.name = "app.project_picker", .group = ActionGroup::kApp};
+}
+
+ActionMetadata metadata_for(const OpenGlobalSearch&) {
+    return {.name = "app.global_search", .group = ActionGroup::kApp};
+}
+ActionMetadata metadata_for(const OpenLayoutPicker&) {
+    return {.name = "app.layout_picker", .group = ActionGroup::kApp};
+}
+ActionMetadata metadata_for(const SwapPanes&) {
+    return {.name = "panes.swap", .group = ActionGroup::kPanes};
+}
+ActionMetadata metadata_for(const SelectLayout&) {
+    return {.name = "windows.layout", .group = ActionGroup::kWindows};
 }
 
 ActionMetadata metadata_for(const OpenManagementInput&) {

@@ -101,6 +101,8 @@ struct Config {
     Theme theme;
     /// @brief Session templates.
     Templates templates;
+    /// @brief Shortcut overrides keyed by stable binding name; "none" disables a binding.
+    std::map<std::string, std::string> keys{};
 
     auto operator<=>(const Config&) const = default;
     bool operator==(const Config&) const = default;

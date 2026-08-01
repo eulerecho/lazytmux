@@ -40,6 +40,7 @@ add_library(lazytmux::core ALIAS lazytmux_core)
 target_sources(lazytmux_core
     PRIVATE
         src/cmdmode/commands.cpp
+        src/cmdmode/action.cpp
         src/cmdmode/parse.cpp
         src/action_guards.cpp
         src/action_handlers.cpp
@@ -58,6 +59,7 @@ target_sources(lazytmux_core
         src/frecency_rank.cpp
         src/frecency_store.cpp
         src/keybinds.cpp
+        src/keybindings_config.cpp
         src/io/process.cpp
         src/nesting.cpp
         src/panels/panes.cpp

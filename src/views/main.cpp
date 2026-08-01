@@ -322,6 +322,9 @@ Result<void> MainView::refresh() {
     auto content = tmux::capture_pane(*state_->selected_pane(), runner_, run_config_);
     ++capture_count_;
     if (!content.has_value()) {
+        if (content.error().kind() == ErrorKind::kPending) {
+            return {};
+        }
         auto error = std::move(content).error();
         state_->set_refresh_error(kPanel, error);
         return std::unexpected(std::move(error));

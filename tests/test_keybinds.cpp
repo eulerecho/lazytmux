@@ -6,6 +6,34 @@
 #include <utility>
 
 namespace lazytmux::keybinds {
+
+TEST(ConfiguredKeymapTest, RejectsConflictsPrefixesAndUnknownActions) {
+    EXPECT_FALSE(configured_keymap({{"app.global_search", "q"}}));
+    EXPECT_FALSE(configured_keymap({{"app.global_search", "q g"}}));
+    EXPECT_FALSE(configured_keymap({{"app.global_search", "x"}}));
+    EXPECT_FALSE(configured_keymap({{"no.such.action", "Ctrl-p"}}));
+    EXPECT_FALSE(configured_keymap({{"app.global_search", "F99"}}));
+    EXPECT_FALSE(configured_keymap({{"app.global_search", "Ctrl-i"}}));
+    EXPECT_FALSE(configured_keymap({{"app.global_search", "Ctrl-$"}}));
+}
+
+TEST(ConfiguredKeymapTest, RemappingUpdatesDispatchAndHelpTogether) {
+    auto configured = configured_keymap({{"app.global_search", "Ctrl-p"}});
+    ASSERT_TRUE(configured);
+    auto action =
+        configured->handle_key(ui::KeyScope::global(), ui::Key::character('p', true), 100);
+    ASSERT_TRUE(action);
+    EXPECT_TRUE(std::holds_alternative<actions::OpenGlobalSearch>(*action));
+    EXPECT_FALSE(configured->handle_key(ui::KeyScope::global(), ui::Key::character('g'), 110));
+    bool found = false;
+    for (const auto& binding : configured->bindings()) {
+        if (std::holds_alternative<actions::OpenGlobalSearch>(binding.action)) {
+            EXPECT_EQ(chord_label(binding.chord), "Ctrl-p");
+            found = true;
+        }
+    }
+    EXPECT_TRUE(found);
+}
 namespace {
 
 ui::KeyScope scope(std::string name) {

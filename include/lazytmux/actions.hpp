@@ -39,6 +39,16 @@ struct Quit {
     bool operator==(const Quit&) const = default;
 };
 
+/// @brief Save the selected server's snapshot in the background.
+struct SaveSnapshot {
+    bool operator==(const SaveSnapshot&) const = default;
+};
+
+/// @brief Cancel the current background operation and wait for cleanup asynchronously.
+struct CancelOperation {
+    bool operator==(const CancelOperation&) const = default;
+};
+
 struct Refresh {
     bool operator==(const Refresh&) const = default;
 };
@@ -65,6 +75,44 @@ struct OpenHelp {
     bool operator==(const OpenHelp&) const = default;
 };
 
+/// @brief Open a guarded command prompt with completion and session history.
+struct OpenCommandPrompt {
+    bool operator==(const OpenCommandPrompt&) const = default;
+};
+
+/// @brief Pick an existing session or a directory for a new project session.
+struct OpenProjectPicker {
+    bool operator==(const OpenProjectPicker&) const = default;
+};
+
+/// @brief Search every session, window, and pane on the selected server.
+struct OpenGlobalSearch {
+    bool operator==(const OpenGlobalSearch&) const = default;
+};
+
+/// @brief Layout workflow to collect destinations or layout options for.
+enum class LayoutOperation { kMoveWindow, kJoinPane, kSwapPane, kRotate, kSelectLayout };
+
+/// @brief Open a destination or layout picker using the current selection.
+struct OpenLayoutPicker {
+    LayoutOperation operation;
+    bool operator==(const OpenLayoutPicker&) const = default;
+};
+
+/// @brief Swap two panes by stable id.
+struct SwapPanes {
+    tmux::PaneId lhs;
+    tmux::PaneId rhs;
+    bool operator==(const SwapPanes&) const = default;
+};
+
+/// @brief Apply a built-in tmux layout to one window.
+struct SelectLayout {
+    tmux::WindowId window;
+    tmux::Layout layout;
+    bool operator==(const SelectLayout&) const = default;
+};
+
 /// @brief Management operation whose arguments are collected interactively.
 enum class InputOperation { kNewSession, kRenameSession, kNewWindow, kRenameWindow };
 
@@ -89,6 +137,8 @@ struct KillSelectedSession {
 
 struct AttachSession {
     tmux::SessionName session;
+    /// @brief Optional stable window or pane target inside the session.
+    std::optional<tmux::SwitchTarget> target{};
 
     bool operator==(const AttachSession&) const = default;
 };
@@ -296,12 +346,20 @@ struct PickerSubmitted {
 };
 
 using Action = std::variant<Quit,
+                            SaveSnapshot,
+                            CancelOperation,
                             Refresh,
                             FocusNext,
                             FocusPrevious,
                             FocusPanel,
                             FocusFilter,
                             OpenHelp,
+                            OpenCommandPrompt,
+                            OpenProjectPicker,
+                            OpenGlobalSearch,
+                            OpenLayoutPicker,
+                            SwapPanes,
+                            SelectLayout,
                             OpenManagementInput,
                             AttachSelectedSession,
                             SwitchSelectedSession,

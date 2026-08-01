@@ -34,6 +34,9 @@ Result<void> PanesPanel::refresh() {
 
     auto panes = tmux::list_panes(*selected_window, runner_, config_);
     if (!panes.has_value()) {
+        if (panes.error().kind() == ErrorKind::kPending) {
+            return {};
+        }
         auto error = std::move(panes).error();
         state_->set_refresh_error(kPanel, error);
         return std::unexpected(std::move(error));

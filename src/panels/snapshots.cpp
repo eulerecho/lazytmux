@@ -248,6 +248,9 @@ SnapshotsPanel::SnapshotsPanel(AppState& state, SnapshotLister lister)
 Result<void> SnapshotsPanel::refresh() {
     auto snapshots = lister_();
     if (!snapshots.has_value()) {
+        if (snapshots.error().kind() == ErrorKind::kPending) {
+            return {};
+        }
         auto error = std::move(snapshots).error();
         state_->set_refresh_error(kPanel, error);
         return std::unexpected(std::move(error));
