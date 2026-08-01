@@ -7,9 +7,9 @@ sessions, windows, panes, snapshots, and captured pane output.
 prefix L -> lazytmux popup -> jump between panels -> act on tmux objects
 ```
 
-> **Status:** v0.1.0-beta.1, Linux source-only beta candidate. The interface can
-> still change. See [beta scope and verification](docs/v0.1.md) for supported
-> behavior and known limitations. Packaged binaries are not published yet.
+> **Status:** v0.2 development, Linux source builds. The interface can still
+> change. See [v0.2 progress](docs/v0.2.md) and the separate
+> [v0.1 beta checkpoint](docs/v0.1.md). Packaged binaries are not published yet.
 
 ## Install From Source
 
@@ -42,9 +42,9 @@ Or run the local build directly:
 ./build/enable_tsan_false-enable_coverage_false/Release/lazytmux
 ```
 
-Bare `lazytmux` launches the TUI. It needs an existing tmux server and a terminal
-at least 100x30. Run `tmux new-session -d -s work` first if you have no sessions.
-`lazytmux tui` is also available for scripts and aliases.
+Bare `lazytmux` launches the TUI in a terminal at least 100x30. With no server
+running, press `2` then `n` to create the first session. Opening the TUI alone
+does not start a server. `lazytmux tui` is also available for scripts and aliases.
 
 To open it as a tmux popup, add this to your tmux config:
 
@@ -86,7 +86,10 @@ snapshots:  Enter restore, x delete
 ```
 
 Create prompts ask for a name and working directory. `Ctrl-U` clears a prompt,
-`Ctrl-W` removes the previous word, and `Esc` cancels. Destructive actions ask
+`Ctrl-W` removes the previous word, and `Esc` cancels. Unicode editing preserves
+graphemes; `Home` and `End` move to the ends of the input. Bracketed paste is
+literal text, never shortcuts. Pasted line breaks become spaces; pastes over
+64 KiB are discarded. Destructive actions ask
 for confirmation. Switch actions need a client on the selected server; when
 outside that server, use `Enter` in Sessions to attach first.
 
@@ -117,8 +120,10 @@ precedence, followed by `$XDG_DATA_HOME/tmux/resurrect` or
 
 Restore runs in the background with a 120-second limit. Quit, handoff, and
 snapshot deletion wait until it finishes. Script errors restore the previous
-`last` link, but cannot undo partially restored tmux sessions. Avoid spaces in
-snapshot directories: tmux-resurrect scripts may not quote those paths.
+`last` link, but cannot undo partially restored tmux sessions. Keep a client
+attached to the selected server. Restore rejects paths containing whitespace
+or glob characters before changing the link; tmux-resurrect does not quote
+all of those paths.
 
 ## Configuration
 
