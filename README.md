@@ -7,9 +7,9 @@ sessions, windows, panes, snapshots, and captured pane output.
 prefix L -> lazytmux popup -> jump between panels -> act on tmux objects
 ```
 
-> **Status:** under active development. Source installation is the only supported
-> installation path right now; packaged binary releases are not published yet.
-> The interface can still change before v0.1.
+> **Status:** v0.1.0-beta.1, Linux source-only beta candidate. The interface can
+> still change. See [beta scope and verification](docs/v0.1.md) for supported
+> behavior and known limitations. Packaged binaries are not published yet.
 
 ## Install From Source
 
@@ -42,8 +42,9 @@ Or run the local build directly:
 ./build/enable_tsan_false-enable_coverage_false/Release/lazytmux
 ```
 
-Bare `lazytmux` launches the TUI. `lazytmux tui` is kept as an explicit command
-for scripts and aliases.
+Bare `lazytmux` launches the TUI. It needs an existing tmux server and a terminal
+at least 100x30. Run `tmux new-session -d -s work` first if you have no sessions.
+`lazytmux tui` is also available for scripts and aliases.
 
 To open it as a tmux popup, add this to your tmux config:
 
@@ -72,16 +73,25 @@ Enter             open, switch, or restore the selected item
 r                 refresh
 q                 quit
 ?                 show keybindings
+T                 materialize a configured template
 ```
 
 Panel-specific keys:
 
 ```text
-sessions:   Enter attach, s switch, x kill
-windows:    Enter switch, x kill
+sessions:   n new, R rename, Enter attach/switch, s switch, x kill
+windows:    n new, R rename, Enter switch, x kill
 panes:      Enter switch, s split horizontal, v split vertical, z zoom, b break, x kill
 snapshots:  Enter restore, x delete
 ```
+
+Create prompts ask for a name and working directory. `Ctrl-U` clears a prompt,
+`Ctrl-W` removes the previous word, and `Esc` cancels. Destructive actions ask
+for confirmation. Switch actions need a client on the selected server; when
+outside that server, use `Enter` in Sessions to attach first.
+
+`T` asks for a template name and creates a session with the same name in the
+current working directory. Use the CLI to choose a different directory.
 
 ## Commands
 
@@ -99,8 +109,16 @@ lazytmux -S <path> materialize <template> <dir>
 ```
 
 `save` uses tmux-resurrect when its save script is installed at one of the
-standard plugin paths. Snapshots are read from the tmux-resurrect data directory
-under `$XDG_DATA_HOME/tmux/resurrect` or `~/.local/share/tmux/resurrect`.
+standard plugin paths (`~/.tmux/plugins`, `~/.config/tmux/plugins`, or
+`~/.local/share/tmux/plugins`). Snapshots use the selected server's
+`@resurrect-dir` when set. Otherwise, an existing `~/.tmux/resurrect` takes
+precedence, followed by `$XDG_DATA_HOME/tmux/resurrect` or
+`~/.local/share/tmux/resurrect`.
+
+Restore runs in the background with a 120-second limit. Quit, handoff, and
+snapshot deletion wait until it finishes. Script errors restore the previous
+`last` link, but cannot undo partially restored tmux sessions. Avoid spaces in
+snapshot directories: tmux-resurrect scripts may not quote those paths.
 
 ## Configuration
 
@@ -140,6 +158,10 @@ Supported border styles:
 ```text
 plain, rounded, double, thick, quadrant_inside, quadrant_outside
 ```
+
+Malformed configuration falls back to defaults with a warning. Session visits
+are persisted under `$XDG_STATE_HOME/lazytmux/frecency.json` (or
+`~/.local/state/lazytmux/frecency.json`) and loaded on startup for ranking.
 
 ## Build Details
 
@@ -185,12 +207,18 @@ unless tokenless uploads are enabled for the repo in Codecov.
 Sanitizers go through Conan options:
 
 ```bash
+LAZYTMUX_ASAN=1 LAZYTMUX_UBSAN=1 ./scripts/configure.sh Debug
+./scripts/build.sh Debug
+./scripts/test.sh Debug
+
 LAZYTMUX_TSAN=1 ./scripts/configure.sh
 LAZYTMUX_TSAN=1 ./scripts/build.sh
 LAZYTMUX_TSAN=1 ./scripts/test.sh
 ```
 
 ASan and TSan together is a configure error. The helper enforces it.
+Configuration regenerates the CMake cache so changed Conan options take effect.
+CI runs ASan/UBSan and isolated tmux tests, then tests an installed Release binary.
 
 ## Layout
 
