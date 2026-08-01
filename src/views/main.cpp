@@ -362,6 +362,22 @@ ftxui::Element MainView::render_body() const {
 }
 
 ftxui::Element MainView::render_body(const MainViewContext& context) const {
+    if (state_->sessions().empty() && !state_->selected_pane().has_value() &&
+        context.source != PanelKind::kSnapshots) {
+        ftxui::Elements rows{
+            ftxui::text("No sessions available") | ftxui::bold,
+            ftxui::text("Press 2 for Sessions, then n to create a session."),
+            ftxui::text("Creating a session starts the selected server if needed."),
+            ftxui::text("Press r to retry, or q to quit."),
+        };
+        for (const auto panel : {PanelKind::kStatus, PanelKind::kSessions}) {
+            if (const auto* error = state_->refresh_error(panel); error != nullptr) {
+                rows.push_back(ftxui::paragraph(std::string{error->message()}) |
+                               ftxui::color(ui::theme_color(state_->theme.accent_error)));
+            }
+        }
+        return ftxui::vbox(std::move(rows)) | ftxui::center;
+    }
     if (!is_capture_context(context)) {
         return render_contextual_content(context);
     }

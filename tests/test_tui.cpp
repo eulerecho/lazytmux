@@ -230,7 +230,7 @@ TEST(TuiRunTest, ReplacesProcessForExitRequestAfterLoop) {
               (std::vector<std::string>{"tmux", "attach-session", "-t", "dev"}));
 }
 
-TEST(TuiRunTest, RefreshFailureDoesNotEnterLoop) {
+TEST(TuiRunTest, UnavailableServerEntersRecoverableEmptyState) {
     Harness harness;
     auto dependencies = harness.dependencies();
     dependencies.app.tmux_runner = tmux::CommandRunner{
@@ -244,17 +244,37 @@ TEST(TuiRunTest, RefreshFailureDoesNotEnterLoop) {
         },
     };
     bool loop_called = false;
-    dependencies.loop = [&](App&) -> Result<void> {
+    dependencies.loop = [&](App& app) -> Result<void> {
         loop_called = true;
+        EXPECT_TRUE(app.state().sessions().empty());
+        EXPECT_NE(app.state().refresh_error(PanelKind::kSessions), nullptr);
+        EXPECT_TRUE(app.handle_key(ui::Key::character('q'), 100));
         return {};
     };
 
     auto exit_code = run(std::move(dependencies));
 
-    ASSERT_FALSE(exit_code.has_value());
-    EXPECT_NE(exit_code.error().message().find("tmux server unavailable"), std::string_view::npos);
-    EXPECT_FALSE(loop_called);
+    ASSERT_TRUE(exit_code.has_value());
+    EXPECT_TRUE(loop_called);
     EXPECT_TRUE(harness.exec_calls.empty());
+}
+
+TEST(TuiRunTest, MissingExecutableDoesNotEnterLoop) {
+    Harness harness;
+    auto dependencies = harness.dependencies();
+    dependencies.app.tmux_runner.run = [](std::span<const std::string>,
+                                          const tmux::RunConfig&) -> Result<std::string> {
+        return std::unexpected(Error{ErrorKind::kNotFound, "tmux executable not found"});
+    };
+    bool loop_called = false;
+    dependencies.loop = [&](App&) -> Result<void> {
+        loop_called = true;
+        return {};
+    };
+    const auto result = run(std::move(dependencies));
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().kind(), ErrorKind::kNotFound);
+    EXPECT_FALSE(loop_called);
 }
 
 TEST(TuiRunTest, ReportsExecFailure) {

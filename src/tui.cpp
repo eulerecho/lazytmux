@@ -262,7 +262,8 @@ Result<int> run(const tmux::SocketSelection& socket) {
 Result<int> run(Dependencies dependencies) {
     App app{std::move(dependencies.app)};
     auto refreshed = app.refresh_all();
-    if (!refreshed.has_value()) {
+    if (!refreshed.has_value() && refreshed.error().kind() != ErrorKind::kExternalCommandFailure &&
+        refreshed.error().kind() != ErrorKind::kTimeout) {
         return std::unexpected(std::move(refreshed).error());
     }
 

@@ -97,7 +97,8 @@ TEST(MainViewTest, NoSelectedPaneShowsEmptyState) {
 
     const auto rendered = render_to_string(view.render(false));
 
-    EXPECT_NE(rendered.find("No selected pane"), std::string::npos);
+    EXPECT_NE(rendered.find("No sessions available"), std::string::npos);
+    EXPECT_NE(rendered.find("then n to create"), std::string::npos);
 }
 
 TEST(MainViewTest, CacheHitAvoidsSecondCapture) {

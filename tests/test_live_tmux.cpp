@@ -709,5 +709,67 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
     EXPECT_TRUE(exited);
 }
 
+TEST(LiveTmuxTest, TerminalStartsWithoutServerAndCreatesUnicodeSessionFromPaste) {
+    if (!tmux_available()) {
+        GTEST_SKIP() << "tmux executable is not available";
+    }
+    LiveTmuxServer host{"empty_host"};
+    LiveTmuxServer target{"empty_target"};
+    ASSERT_TRUE(host.start());
+    const auto home = target.root() / "home";
+    std::filesystem::create_directories(home);
+    auto launched =
+        tmux::run(std::vector<std::string>{"new-window",
+                                           "-d",
+                                           "-P",
+                                           "-F",
+                                           "#{pane_id}",
+                                           "-t",
+                                           std::string{host.session("bootstrap").as_str()},
+                                           "/usr/bin/env",
+                                           "HOME=" + home.string(),
+                                           "XDG_CONFIG_HOME=" + (home / "config").string(),
+                                           "XDG_STATE_HOME=" + (home / "state").string(),
+                                           "TERM=xterm-256color",
+                                           "LC_ALL=C.UTF-8",
+                                           lazytmux_binary(),
+                                           "-S",
+                                           target.config().socket.value},
+                  host.config());
+    ASSERT_TRUE(launched) << launched.error().display();
+    while (!launched->empty() && launched->back() == '\n') {
+        launched->pop_back();
+    }
+    const auto pane = tmux::PaneId::make(*launched);
+    ASSERT_TRUE(pane);
+    ASSERT_TRUE(tmux::run_status(
+        std::vector<std::string>{"resize-window", "-t", *launched, "-x", "120", "-y", "40"},
+        host.config()));
+    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "No sessions available"));
+    EXPECT_FALSE(std::filesystem::exists(target.config().socket.value));
+
+    const auto keys = [&](std::vector<std::string> values) {
+        std::vector<std::string> args{"send-keys", "-t", *launched};
+        args.insert(args.end(), values.begin(), values.end());
+        const auto result = tmux::run_status(args, host.config());
+        EXPECT_TRUE(result && *result);
+    };
+    keys({"-l", "--", "\x1b[200~q\n\x1b[201~"});
+    keys({"2", "n"});
+    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "Session name"));
+    keys({"-l", "--", "\x1b[200~v02_界e\u0301\x1b[201~"});
+    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "v02_界"));
+    EXPECT_FALSE(std::filesystem::exists(target.config().socket.value));
+    keys({"BSpace", "Enter"});
+    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "Working directory"));
+    keys({"Enter"});
+    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "Created session: v02_界"));
+    auto sessions = tmux::list_sessions(target.config());
+    ASSERT_TRUE(sessions) << sessions.error().display();
+    ASSERT_EQ(sessions->size(), 1U);
+    EXPECT_EQ(sessions->front().name.as_str(), "v02_界");
+    keys({"q"});
+}
+
 }  // namespace
 }  // namespace lazytmux
