@@ -691,9 +691,7 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
                     saved->front().session_names.end());
         ASSERT_TRUE(tmux::kill_session(restored_session, target.config()).has_value());
     }
-    configured = tmux::run_status(
-        std::vector<std::string>{"set-option", "-g", "remain-on-exit", "on"}, host.config());
-    ASSERT_TRUE(configured && *configured);
+    const auto exit_file = target.root() / "exit-status";
     auto launched =
         tmux::run(std::vector<std::string>{"new-window",
                                            "-d",
@@ -707,6 +705,10 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
                                            "XDG_CONFIG_HOME=" + (home / "config").string(),
                                            "XDG_STATE_HOME=" + (home / "state").string(),
                                            "TERM=xterm-256color",
+                                           "/bin/sh",
+                                           "-c",
+                                           R"sh("$@"; rc=$?; echo "exit=$rc" > "$0"; exit "$rc")sh",
+                                           exit_file.string(),
                                            lazytmux_binary(),
                                            "-S",
                                            target.config().socket.value},
@@ -745,11 +747,11 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
     keys({"beta_window", "Enter"});
     ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "Working directory"));
     keys({"Enter"});
-    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "beta_window"));
+    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), ":beta_window"));
     keys({"R"});
     ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "New window name"));
     keys({"C-u", "renamed_window", "Enter"});
-    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "renamed_window"));
+    ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), ":renamed_window"));
     keys({"x"});
     ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "Kill window"));
     keys({"Right", "Enter"});
@@ -801,19 +803,7 @@ TEST(LiveTmuxTest, TerminalLoopManagesSessionsAndRestoresSelectedServerWhileIdle
     ASSERT_TRUE(command({"resize-window", "-t", *launched, "-x", "120", "-y", "40"}).has_value());
     ASSERT_TRUE(capture_eventually_contains(*pane, host.config(), "[2]-Sessions"));
     keys({"q"});
-    bool exited = false;
-    for (int attempt = 0; attempt < kPollAttempts; ++attempt) {
-        const auto dead = tmux::run(
-            std::vector<std::string>{
-                "display-message", "-p", "-t", *launched, "#{pane_dead}:#{pane_dead_status}"},
-            host.config());
-        if (dead && *dead == "1:0\n") {
-            exited = true;
-            break;
-        }
-        std::this_thread::sleep_for(kPollDelay);
-    }
-    EXPECT_TRUE(exited);
+    EXPECT_TRUE(file_eventually_contains(exit_file, "exit=0\n"));
 }
 
 TEST(LiveTmuxTest, TerminalStartsWithoutServerAndCreatesUnicodeSessionFromPaste) {
