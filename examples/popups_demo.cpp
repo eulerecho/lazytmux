@@ -4,8 +4,8 @@
 #include <lazytmux/ui/popups/input.hpp>
 #include <lazytmux/ui/popups/list_picker.hpp>
 
+#include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
-#include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/screen/terminal.hpp>
 
 #include <chrono>
@@ -182,7 +182,7 @@ int main() {
     (void)app.keymap().bind(ui::KeyScope::global(), ui::KeyChord::single(ui::Key::character('?')),
                             ui::OpenPopup{.id = "help"});
 
-    auto screen = ftxui::ScreenInteractive::Fullscreen();
+    auto screen = ftxui::App::Fullscreen();
     auto component = ftxui::Renderer([&] {
         const auto size = ftxui::Terminal::Size();
         app.tick(now_ms());

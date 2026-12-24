@@ -7,9 +7,8 @@ sessions, windows, panes, snapshots, and captured pane output.
 prefix L -> lazytmux popup -> jump between panels -> act on tmux objects
 ```
 
-> **Status:** v0.3 development. The [v0.2 foundations](docs/v0.2.md) are implemented;
-> [v0.3](docs/v0.3.md) adds global search, layout pickers, background refresh,
-> configurable shortcuts, and compact terminals. Release publication is pending.
+> **[v0.4.0](docs/v0.4.md)** upgrades the UI to FTXUI 7 and updates the Linux build tools.
+> Existing shortcuts and configuration files still work. The minimum tmux version is 3.2.
 
 ## Linux Archive
 
@@ -32,10 +31,14 @@ Requirements:
 
 - Linux
 - tmux 3.2+
-- CMake 3.24+
-- Clang 19 with GNU libstdc++ for C++23
+- CMake 3.24+ (CI uses 4.5.2)
+- Clang with C++23 support and GNU libstdc++ (CI uses [LLVM 23](https://apt.llvm.org/))
 - [uv](https://docs.astral.sh/uv/) for Python tooling
 - tmux-resurrect, optional, for snapshots and `lazytmux save`
+
+The first build downloads the pinned dependencies and creates a default Conan
+profile if one doesn't exist. The scripts prefer Clang 23 and also look for
+Clang 19–22. Set `CC` and `CXX` to select a specific compiler.
 
 Build and install locally:
 
@@ -59,8 +62,7 @@ Or run the local build directly:
 
 Bare `lazytmux` launches the TUI in a terminal at least 60x18. Below 100x30,
 a compact layout shows the focused panel; all panels remain accessible.
-With no server
-running, press `2` then `n` to create the first session. Opening the TUI alone
+With no server running, press `2` then `n` to create the first session. Opening the TUI alone
 does not start a server. `lazytmux tui` is also available for scripts and aliases.
 
 To open it as a tmux popup, add this to your tmux config:
@@ -233,11 +235,13 @@ bindings. See [shortcut identifiers](docs/v0.3.md#shortcut-configuration).
 The helper scripts wrap this Conan/CMake flow:
 
 ```bash
-uv sync --group dev
-CC=clang-19 CXX=clang++-19 uv run conan install . \
+uv sync --locked --group dev
+export CC=clang-23 CXX=clang++-23
+uv run --locked conan profile detect --exist-ok
+uv run --locked conan install . \
     -s build_type=Debug \
     -s compiler=clang \
-    -s compiler.version=19 \
+    -s compiler.version=23 \
     -s compiler.libcxx=libstdc++11 \
     -s compiler.cppstd=23 \
     --build=missing
@@ -257,18 +261,18 @@ ctest --preset conan-enable_tsan_false-enable_coverage_false-debug --output-on-f
 ./scripts/test-package.sh build/packages/*.tar.gz
 ```
 
-Coverage uses the same Clang 19 toolchain in a separate build directory with
+Coverage uses the same Clang 23 toolchain in a separate build directory with
 source-based instrumentation enabled:
 
 ```bash
-# Ubuntu 24.04 package names:
-# sudo apt-get install clang-19 llvm-19 g++
+# On Ubuntu 24.04 with the LLVM 23 repository enabled
+# sudo apt-get install clang-23 libclang-rt-23-dev llvm-23 g++
 ./scripts/coverage.sh
 ```
 
 The HTML report lands at `build/coverage/html/index.html`, and LCOV output lands
 at `build/coverage/lcov.info`. CI uploads that LCOV file to Codecov with
-`codecov/codecov-action@v6.0.2`; configure the repository secret `CODECOV_TOKEN`
+`codecov/codecov-action@v7.2.0`. Configure the repository secret `CODECOV_TOKEN`
 unless tokenless uploads are enabled for the repo in Codecov.
 
 Sanitizers go through Conan options:
@@ -286,8 +290,8 @@ LAZYTMUX_TSAN=1 ./scripts/test.sh
 ASan and TSan together is a configure error. The helper enforces it.
 Configuration regenerates the CMake cache so changed Conan options take effect.
 CI runs ASan/UBSan and isolated tmux tests, then tests an installed Release binary
-with system tmux and tmux 3.2. It checks the Linux archive in an Ubuntu 24.04
-container without a compiler or build dependencies.
+with system tmux, tmux 3.2, and tmux 3.8a. It checks the Linux archive in an
+Ubuntu 24.04 container without a compiler or build dependencies.
 
 ## Layout
 

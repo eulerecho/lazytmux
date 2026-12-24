@@ -1,16 +1,16 @@
 [project]
 name = "lazytmux-dev"
-version = "0.0.0"
+version = "0.4.0"
 description = "Developer tooling for the lazytmux C++ port"
 requires-python = ">=3.10"
 dependencies = [
-    "conan>=2.7,<3.0",
+    "conan>=2.36.0,<3.0",
 ]
 
 [dependency-groups]
 dev = [
-    "ruff>=0.6",
-    "clang-format>=19",
+    "ruff>=0.17.8",
+    "clang-format>=23.1.8",
 ]
 
 [tool.uv]

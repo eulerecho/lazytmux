@@ -65,16 +65,16 @@ public:
         screen.at(box_.x_max, box_.y_max) = glyphs[3];
 
         for (int x = box_.x_min + 1; x < box_.x_max; ++x) {
-            auto& top = screen.PixelAt(x, box_.y_min);
-            auto& bottom = screen.PixelAt(x, box_.y_max);
+            auto& top = screen.CellAt(x, box_.y_min);
+            auto& bottom = screen.CellAt(x, box_.y_max);
             top.character = glyphs[4];
             bottom.character = glyphs[5];
             top.automerge = false;
             bottom.automerge = false;
         }
         for (int y = box_.y_min + 1; y < box_.y_max; ++y) {
-            auto& left = screen.PixelAt(box_.x_min, y);
-            auto& right = screen.PixelAt(box_.x_max, y);
+            auto& left = screen.CellAt(box_.x_min, y);
+            auto& right = screen.CellAt(box_.x_max, y);
             left.character = glyphs[6];
             right.character = glyphs[7];
             left.automerge = false;
@@ -86,12 +86,12 @@ public:
             return;
         }
         for (int x = box_.x_min; x <= box_.x_max; ++x) {
-            screen.PixelAt(x, box_.y_min).foreground_color = *border_color_;
-            screen.PixelAt(x, box_.y_max).foreground_color = *border_color_;
+            screen.CellAt(x, box_.y_min).foreground_color = *border_color_;
+            screen.CellAt(x, box_.y_max).foreground_color = *border_color_;
         }
         for (int y = box_.y_min; y <= box_.y_max; ++y) {
-            screen.PixelAt(box_.x_min, y).foreground_color = *border_color_;
-            screen.PixelAt(box_.x_max, y).foreground_color = *border_color_;
+            screen.CellAt(box_.x_min, y).foreground_color = *border_color_;
+            screen.CellAt(box_.x_max, y).foreground_color = *border_color_;
         }
         children_[1]->Render(screen);
     }

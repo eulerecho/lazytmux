@@ -9,8 +9,8 @@
 #include <lazytmux/ui/panel.hpp>
 #include <lazytmux/ui/popups/help.hpp>
 
+#include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
-#include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/node.hpp>
 #include <ftxui/screen/screen.hpp>
 #include <ftxui/screen/terminal.hpp>
@@ -143,16 +143,16 @@ public:
         screen.at(box_.x_max, box_.y_max) = "┘";
 
         for (int x = box_.x_min + 1; x < box_.x_max; ++x) {
-            auto& top = screen.PixelAt(x, box_.y_min);
-            auto& bottom = screen.PixelAt(x, box_.y_max);
+            auto& top = screen.CellAt(x, box_.y_min);
+            auto& bottom = screen.CellAt(x, box_.y_max);
             top.character = "─";
             bottom.character = "─";
             top.automerge = true;
             bottom.automerge = true;
         }
         for (int y = box_.y_min + 1; y < box_.y_max; ++y) {
-            auto& left = screen.PixelAt(box_.x_min, y);
-            auto& right = screen.PixelAt(box_.x_max, y);
+            auto& left = screen.CellAt(box_.x_min, y);
+            auto& right = screen.CellAt(box_.x_max, y);
             left.character = "│";
             right.character = "│";
             left.automerge = true;
@@ -164,12 +164,12 @@ public:
             return;
         }
         for (int x = box_.x_min; x <= box_.x_max; ++x) {
-            screen.PixelAt(x, box_.y_min).foreground_color = *border_color_;
-            screen.PixelAt(x, box_.y_max).foreground_color = *border_color_;
+            screen.CellAt(x, box_.y_min).foreground_color = *border_color_;
+            screen.CellAt(x, box_.y_max).foreground_color = *border_color_;
         }
         for (int y = box_.y_min; y <= box_.y_max; ++y) {
-            screen.PixelAt(box_.x_min, y).foreground_color = *border_color_;
-            screen.PixelAt(box_.x_max, y).foreground_color = *border_color_;
+            screen.CellAt(box_.x_min, y).foreground_color = *border_color_;
+            screen.CellAt(box_.x_max, y).foreground_color = *border_color_;
         }
     }
 
@@ -605,7 +605,7 @@ int main() {
     bind_focus_key(app, '4', "panes");
     bind_focus_key(app, '5', "snapshots");
 
-    auto screen = ftxui::ScreenInteractive::Fullscreen();
+    auto screen = ftxui::App::Fullscreen();
     auto component = ftxui::Renderer([&] {
         const auto size = ftxui::Terminal::Size();
         app.tick(now_ms());

@@ -122,7 +122,7 @@ std::string render_to_string(const App& app, int width = 100, int height = 30) {
     std::string text;
     for (int y = 0; y < screen.dimy(); ++y) {
         for (int x = 0; x < screen.dimx(); ++x) {
-            const auto& character = screen.PixelAt(x, y).character;
+            const auto& character = screen.CellAt(x, y).character;
             text += character.empty() ? " " : character;
         }
         text += '\n';
@@ -153,7 +153,7 @@ std::optional<std::size_t> first_column_of(std::string_view rendered, std::strin
 bool has_selection_pixel(const ftxui::Screen& screen, int max_x) {
     for (int y = 0; y < screen.dimy(); ++y) {
         for (int x = 0; x < std::min(screen.dimx(), max_x); ++x) {
-            if (screen.PixelAt(x, y).background_color ==
+            if (screen.CellAt(x, y).background_color ==
                 ui::theme_color(config::Theme{}.selected_bg)) {
                 return true;
             }

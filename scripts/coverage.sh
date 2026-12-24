@@ -30,7 +30,7 @@ find_tool() {
         fi
     done
 
-    echo "Missing required LLVM coverage tool. Install clang-19/llvm-19 or set CXX, LLVM_COV, and LLVM_PROFDATA." >&2
+    echo "Missing required LLVM coverage tool. Install clang-23/llvm-23 or set CXX, LLVM_COV, and LLVM_PROFDATA." >&2
     exit 2
 }
 
@@ -48,7 +48,7 @@ derive_clang_cc() {
         return 0
     fi
 
-    find_tool "${CC:-}" clang-19 clang clang-18 clang-17 clang-16
+    find_tool "${CC:-}" clang-23 clang-22 clang-21 clang-20 clang-19 clang
 }
 
 stdlib_flag() {
@@ -77,9 +77,9 @@ check_expected_support() {
         cat >&2 <<EOF
 Clang coverage requires a C++23 standard library with std::expected, std::jthread,
 std::stop_token, and floating-point std::from_chars.
-Install Clang/LLVM 19 with a compatible libstdc++ toolchain, or set
+Install matching Clang/LLVM tools with a compatible libstdc++ toolchain, or set
 LAZYTMUX_CONAN_COMPILER_LIBCXX to a compatible library.
-On Ubuntu 24.04: sudo apt-get install clang-19 llvm-19 g++
+On Ubuntu 24.04 with apt.llvm.org enabled: sudo apt-get install clang-23 llvm-23 g++
 EOF
         exit 2
     fi
@@ -116,15 +116,15 @@ build_type="${1:-Debug}"
 shift || true
 ctest_args=("$@")
 
-clangxx="$(find_tool "${CXX:-}" clang++-19 clang++ clang++-18 clang++-17 clang++-16)"
+clangxx="$(find_tool "${CXX:-}" clang++-23 clang++-22 clang++-21 clang++-20 clang++-19 clang++)"
 clangcc="$(derive_clang_cc "${clangxx}")"
 clang_major="$(tool_major_version "${clangxx}")"
 if [[ -z "${clang_major}" ]]; then
     echo "Could not determine Clang major version from: ${clangxx}" >&2
     exit 2
 fi
-llvm_cov="$(find_tool "${LLVM_COV:-}" "llvm-cov-${clang_major}" llvm-cov llvm-cov-19 llvm-cov-18 llvm-cov-17 llvm-cov-16)"
-llvm_profdata="$(find_tool "${LLVM_PROFDATA:-}" "llvm-profdata-${clang_major}" llvm-profdata llvm-profdata-19 llvm-profdata-18 llvm-profdata-17 llvm-profdata-16)"
+llvm_cov="$(find_tool "${LLVM_COV:-}" "llvm-cov-${clang_major}" llvm-cov)"
+llvm_profdata="$(find_tool "${LLVM_PROFDATA:-}" "llvm-profdata-${clang_major}" llvm-profdata)"
 llvm_cov_major="$(tool_major_version "${llvm_cov}")"
 llvm_profdata_major="$(tool_major_version "${llvm_profdata}")"
 if [[ "${llvm_cov_major}" != "${clang_major}" || "${llvm_profdata_major}" != "${clang_major}" ]]; then

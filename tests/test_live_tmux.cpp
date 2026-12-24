@@ -262,7 +262,7 @@ TEST(LiveTmuxTest, CliBinaryPrintsVersion) {
     auto version = io::run_command(std::vector<std::string>{lazytmux_binary(), "--version"});
     ASSERT_TRUE(version.has_value()) << version.error().display();
     EXPECT_EQ(version->exit_code, 0) << version->stderr_text;
-    EXPECT_NE(version->stdout_text.find("lazytmux "), std::string::npos);
+    EXPECT_EQ(version->stdout_text, "lazytmux " LAZYTMUX_EXPECTED_VERSION "\n");
 }
 
 std::string render_app(const App& app, int width = 100, int height = 30) {

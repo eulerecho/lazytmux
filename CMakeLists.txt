@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(lazytmux
-    VERSION 0.3.0
+    VERSION 0.4.0
     DESCRIPTION "Modern-C++ TUI for tmux"
     LANGUAGES CXX
 )
@@ -30,9 +30,17 @@ include(LazytmuxCoverage)
 include(GNUInstallDirs)
 
 find_package(nlohmann_json CONFIG REQUIRED)
-find_package(tomlplusplus CONFIG REQUIRED)
 find_package(ftxui CONFIG REQUIRED)
 find_package(utf8proc CONFIG REQUIRED)
+
+# Conan Center has not yet packaged toml++ 3.5.2.
+include(FetchContent)
+FetchContent_Declare(tomlplusplus
+    URL https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.5.2.tar.gz
+    URL_HASH SHA256=d1fda591467cdf06f61ccf977cafca726c23a383445cbf3c41c1ba2457d6af17
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(tomlplusplus)
 
 add_library(lazytmux_core STATIC)
 add_library(lazytmux::core ALIAS lazytmux_core)
@@ -133,7 +141,9 @@ install(TARGETS lazytmux
 install(FILES LICENSE README.md DESTINATION "${CMAKE_INSTALL_DOCDIR}")
 install(DIRECTORY docs/ DESTINATION "${CMAKE_INSTALL_DOCDIR}/docs")
 string(TOUPPER "${CMAKE_BUILD_TYPE}" lazytmux_dependency_config)
-foreach(dependency IN ITEMS ftxui nlohmann_json tomlplusplus utf8proc)
+install(FILES "${tomlplusplus_SOURCE_DIR}/LICENSE"
+    DESTINATION "${CMAKE_INSTALL_DOCDIR}/licenses/tomlplusplus")
+foreach(dependency IN ITEMS ftxui nlohmann_json utf8proc)
     set(license_dir "${${dependency}_PACKAGE_FOLDER_${lazytmux_dependency_config}}/licenses")
     if(NOT IS_DIRECTORY "${license_dir}")
         message(FATAL_ERROR "Missing Conan license directory for ${dependency}: ${license_dir}")
@@ -273,6 +283,7 @@ if(LAZYTMUX_BUILD_TESTS)
     target_compile_definitions(test_live_tmux
         PRIVATE
             LAZYTMUX_BINARY_PATH="$<TARGET_FILE:lazytmux>"
+            LAZYTMUX_EXPECTED_VERSION="${PROJECT_VERSION}"
     )
     add_dependencies(test_live_tmux lazytmux)
     lazytmux_apply_warnings(test_live_tmux)

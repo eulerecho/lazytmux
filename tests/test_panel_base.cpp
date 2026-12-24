@@ -103,8 +103,8 @@ TEST(PanelRenderTest, BorderDoesNotOverwriteTitleColor) {
         screen,
         render_titled_border(
             ftxui::text("Title") | ftxui::color(title_color), ftxui::text("body"), border_color));
-    EXPECT_EQ(screen.PixelAt(0, 0).foreground_color, border_color);
-    EXPECT_EQ(screen.PixelAt(1, 0).foreground_color, title_color);
+    EXPECT_EQ(screen.CellAt(0, 0).foreground_color, border_color);
+    EXPECT_EQ(screen.CellAt(1, 0).foreground_color, title_color);
 }
 
 TEST(PanelRenderTest, SupportsEveryConfiguredBorderStyle) {
@@ -121,7 +121,7 @@ TEST(PanelRenderTest, SupportsEveryConfiguredBorderStyle) {
             ftxui::Screen::Create(ftxui::Dimension::Fixed(20), ftxui::Dimension::Fixed(5));
         ftxui::Render(screen,
                       render_titled_border(ftxui::text(""), ftxui::text("body"), {}, style));
-        EXPECT_EQ(screen.PixelAt(0, 0).character, corner);
+        EXPECT_EQ(screen.CellAt(0, 0).character, corner);
     }
 }
 

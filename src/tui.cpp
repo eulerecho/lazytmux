@@ -15,9 +15,9 @@
 #include <expected>
 #include <filesystem>
 #include <format>
+#include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/loop.hpp>
-#include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/screen/terminal.hpp>
 #include <iostream>
 #include <optional>
@@ -115,7 +115,7 @@ std::optional<tmux::PaneId> current_pane_from_environment(const tmux::SocketSele
 }
 
 Result<void> run_interactive_loop(App& app) {
-    auto screen = ftxui::ScreenInteractive::Fullscreen();
+    auto screen = ftxui::App::Fullscreen();
     ui::InputDecoder input_decoder;
     auto component = ftxui::Renderer([&] {
         const auto size = ftxui::Terminal::Size();

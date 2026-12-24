@@ -1,14 +1,14 @@
 #include "ui_vertical_slice.hpp"
 
+#include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
-#include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/screen/terminal.hpp>
 
 int main() {
     namespace slice = lazytmux::examples::ui_vertical_slice;
 
     auto state = slice::demo_state();
-    auto screen = ftxui::ScreenInteractive::Fullscreen();
+    auto screen = ftxui::App::Fullscreen();
 
     auto component = ftxui::Renderer([&] {
         const auto size = ftxui::Terminal::Size();

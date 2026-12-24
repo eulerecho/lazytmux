@@ -4,30 +4,30 @@ on:
   push:
   pull_request:
 
+env:
+  UV_VERSION: '0.14.0'
+  CC: clang-23
+  CXX: clang++-23
+
 jobs:
   build:
     runs-on: ubuntu-24.04
-    env:
-      CC: clang-19
-      CXX: clang++-19
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v3
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
 
-      - name: Install LLVM
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-19 llvm-19 g++ tmux
+      - name: Install build tools
+        run: ./scripts/ci-toolchain.sh tmux
 
       - name: Sync dev tooling
-        run: uv sync --group dev
+        run: uv sync --locked --group dev
 
       - name: Configure (Debug, ASan + UBSan)
-        run: |
-          uv run conan profile detect --force
-          LAZYTMUX_SKIP_UV_SYNC=1 LAZYTMUX_ASAN=1 LAZYTMUX_UBSAN=1 ./scripts/configure.sh Debug
+        run: LAZYTMUX_SKIP_UV_SYNC=1 LAZYTMUX_ASAN=1 LAZYTMUX_UBSAN=1 ./scripts/configure.sh Debug
 
       - name: Format check
         run: ./scripts/format.sh --check
@@ -45,27 +45,23 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        tmux: [system, '3.2']
-    env:
-      CC: clang-19
-      CXX: clang++-19
+        tmux: [system, '3.2', '3.8a']
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
       - name: Install toolchain and tmux
+        run: ./scripts/ci-toolchain.sh tmux bison pkg-config libevent-dev libncurses-dev
+      - name: Build tmux ${{ matrix.tmux }}
+        if: matrix.tmux != 'system'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-19 llvm-19 g++ tmux bison libevent-dev libncurses-dev
-      - name: Build minimum supported tmux
-        if: matrix.tmux == '3.2'
-        run: |
-          ./scripts/install-tmux-minimum.sh "${RUNNER_TEMP}/tmux-minimum"
-          echo "${RUNNER_TEMP}/tmux-minimum/bin" >> "$GITHUB_PATH"
+          ./scripts/install-tmux.sh "${{ matrix.tmux }}" "${RUNNER_TEMP}/tmux"
+          echo "${RUNNER_TEMP}/tmux/bin" >> "$GITHUB_PATH"
+      - name: Sync dev tooling
+        run: uv sync --locked --group dev
       - name: Configure Release
-        run: |
-          uv sync --group dev
-          uv run conan profile detect --force
-          LAZYTMUX_SKIP_UV_SYNC=1 ./scripts/configure.sh Release
+        run: LAZYTMUX_SKIP_UV_SYNC=1 ./scripts/configure.sh Release
       - name: Build
         run: ./scripts/build.sh Release
       - name: Test installed binary
@@ -82,7 +78,7 @@ jobs:
           ./scripts/test-package.sh build/packages/*.tar.gz
       - name: Upload Linux archive and checksum
         if: matrix.tmux == 'system'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: linux-x86_64
           path: build/packages/*
@@ -92,8 +88,8 @@ jobs:
     runs-on: ubuntu-24.04
     container: ubuntu:24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: linux-x86_64
           path: artifacts
@@ -103,40 +99,37 @@ jobs:
   coverage:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v3
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
 
-      - name: Install LLVM
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-19 llvm-19 g++
+      - name: Install build tools
+        run: ./scripts/ci-toolchain.sh
 
       - name: Sync dev tooling
-        run: uv sync --group dev
-
-      - name: Detect Conan profile
-        run: uv run conan profile detect --force
+        run: uv sync --locked --group dev
 
       - name: Generate coverage
         run: LAZYTMUX_SKIP_UV_SYNC=1 ./scripts/coverage.sh
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v6.0.2
+        uses: codecov/codecov-action@v7.2.0
         with:
           disable_search: true
           fail_ci_if_error: true
           files: build/coverage/lcov.info
-          flags: clang19
-          name: clang19-lcov
+          flags: clang23
+          name: clang23-lcov
           root_dir: ${{ github.workspace }}
           verbose: true
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-report
           path: build/coverage

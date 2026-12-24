@@ -32,7 +32,7 @@ find_tool() {
         fi
     done
 
-    echo "Missing required compiler. Install clang-19, or set CC and CXX." >&2
+    echo "Missing required compiler. Install clang-23, or set CC and CXX." >&2
     exit 2
 }
 
@@ -50,11 +50,11 @@ derive_clang_cc() {
         return 0
     fi
 
-    find_tool "${CC:-}" clang-19 clang
+    find_tool "${CC:-}" clang-23 clang-22 clang-21 clang-20 clang-19 clang
 }
 
 if [[ -z "${LAZYTMUX_CONAN_COMPILER:-}" ]]; then
-    clangxx="$(find_tool "${CXX:-}" clang++-19 clang++)"
+    clangxx="$(find_tool "${CXX:-}" clang++-23 clang++-22 clang++-21 clang++-20 clang++-19 clang++)"
     clangcc="$(derive_clang_cc "${clangxx}")"
     clang_major="$(tool_major_version "${clangxx}")"
     if [[ -z "${clang_major}" ]]; then
@@ -70,7 +70,7 @@ if [[ -z "${LAZYTMUX_CONAN_COMPILER:-}" ]]; then
 fi
 
 if [[ "${LAZYTMUX_SKIP_UV_SYNC:-0}" != "1" ]]; then
-    uv sync --group dev
+    uv sync --locked --group dev
 fi
 
 conan_settings=(-s build_type="${build_type}" -s compiler.cppstd=23)
@@ -126,5 +126,6 @@ if [[ -f "${cache_path}" && -n "${CXX:-}" ]]; then
     fi
 fi
 
-uv run conan install . "${conan_settings[@]}" "${conan_extra[@]}" --build=missing
+uv run --locked conan profile detect --exist-ok
+uv run --locked conan install . "${conan_settings[@]}" "${conan_extra[@]}" --build=missing
 cmake --fresh --preset "$(lazytmux_preset_name "${build_type}")"

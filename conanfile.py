@@ -4,7 +4,7 @@ from conan.tools.cmake import CMakeDeps, CMakeToolchain, cmake_layout
 
 class LazytmuxRecipe(ConanFile):
     name = "lazytmux"
-    version = "0.3.0"
+    version = "0.4.0"
     description = "Modern-C++ TUI for tmux"
     license = "MIT"
 
@@ -29,14 +29,13 @@ class LazytmuxRecipe(ConanFile):
     }
 
     def requirements(self):
-        self.requires("ftxui/6.1.9")
-        self.requires("nlohmann_json/3.11.3")
-        self.requires("tomlplusplus/3.4.0")
-        self.requires("utf8proc/2.9.0")
+        self.requires("ftxui/7.0.3")
+        self.requires("nlohmann_json/3.12.0")
+        self.requires("utf8proc/2.12.0")
 
     def build_requirements(self):
         if self.options.build_tests:
-            self.test_requires("gtest/1.17.0")
+            self.test_requires("gtest/1.18.0")
 
     def layout(self):
         self.folders.build_folder_vars = ["options.enable_tsan", "options.enable_coverage"]

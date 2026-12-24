@@ -13,7 +13,8 @@ root="$(find "${staging}" -mindepth 1 -maxdepth 1 -type d -print -quit)"
 for dependency in ftxui nlohmann_json tomlplusplus utf8proc; do
     test -d "${root}/share/doc/lazytmux/licenses/${dependency}"
 done
-test -f "${root}/share/doc/lazytmux/docs/v0.3.md"
+test -s "${root}/share/doc/lazytmux/licenses/tomlplusplus/LICENSE"
+test -s "${root}/share/doc/lazytmux/docs/v0.4.md"
 mkdir "${staging}/home"
 env -i PATH=/usr/bin:/bin HOME="${staging}/home" "${root}/bin/lazytmux" --version
 env -i PATH=/usr/bin:/bin HOME="${staging}/home" "${root}/bin/lazytmux" --help > /dev/null
